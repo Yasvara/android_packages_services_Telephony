@@ -59,6 +59,8 @@ android_app {
         "telecom-vendor-ext",
     ],
 
+    defaults: ["SettingsLibDefaults"],
+
     srcs: [
         ":framework-telephony-common-shared-srcs",
         "src/**/*.java",

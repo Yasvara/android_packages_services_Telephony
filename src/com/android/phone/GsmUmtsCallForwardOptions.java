@@ -34,6 +34,7 @@ import android.net.NetworkCapabilities;
 // QTI_BEGIN: 2021-11-29: Telephony: Revert " Revert "Support standalone Call Forwarding ..."
 import android.os.Build;
 // QTI_END: 2021-11-29: Telephony: Revert " Revert "Support standalone Call Forwarding ..."
+import android.net.Uri;
 import android.os.Bundle;
 // QTI_BEGIN: 2018-04-09: Telephony: IMS: Add data check for UT supplementary service of CallForwarding
 import android.os.PersistableBundle;
@@ -697,6 +698,19 @@ public class GsmUmtsCallForwardOptions extends TimeConsumingPreferenceActivity
             Log.d(LOG_TAG, "onActivityResult: contact picker result not OK.");
             return;
         }
+
+        if (data == null) {
+            Log.w(LOG_TAG, "onActivityResult: data is null");
+            return;
+        }
+
+        Uri contactUri = data.getData();
+        if (contactUri == null) {
+            Log.w(LOG_TAG, "onActivityResult: contactUri is null");
+            return;
+        }
+        ContactPermissionUtils.checkContactUriPermission(getCurrentCaller(), contactUri);
+
         Cursor cursor = null;
         try {
             // check if the URI returned by the user belongs to the user

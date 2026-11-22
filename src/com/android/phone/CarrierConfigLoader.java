@@ -1499,6 +1499,7 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
             if (config != null) {
                 retConfig.putAll(config);
             }
+            applyUnrestrictedCarrierCapabilities(retConfig);
             config = mPersistentOverrideConfigs[phoneId];
             if (config != null) {
                 retConfig.putAll(config);
@@ -1521,6 +1522,142 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
             }
         }
         return retConfig;
+    }
+
+    /**
+     * Enforces ROM-wide unrestricted IMS (VoWiFi/VoLTE/ViLTE/VoNR/Cross-SIM), 5G SA+NSA,
+     * APN, manual network selection, and tethering capabilities after carrier app overlays so
+     * privileged carrier apps cannot re-lock platform features. Invoked before persistent and
+     * test overrides so explicit developer/ADB overrides continue to take precedence.
+     */
+    private static void applyUnrestrictedCarrierCapabilities(@NonNull PersistableBundle config) {
+        // 1. VoWiFi / IWLAN / Cross-SIM (Backup Calling)
+        config.putBoolean(CarrierConfigManager.KEY_CARRIER_WFC_IMS_AVAILABLE_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_CARRIER_CROSS_SIM_IMS_AVAILABLE_BOOL, true);
+        config.putBoolean(
+                CarrierConfigManager.KEY_ENABLE_CROSS_SIM_CALLING_ON_OPPORTUNISTIC_DATA_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_EDITABLE_WFC_MODE_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_EDITABLE_WFC_ROAMING_MODE_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_CARRIER_WFC_SUPPORTS_WIFI_ONLY_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_CARRIER_WFC_SUPPORTS_IMS_PREFERRED_BOOL, true);
+        config.putBoolean(
+                CarrierConfigManager.KEY_USE_WFC_HOME_NETWORK_MODE_IN_ROAMING_NETWORK_BOOL, false);
+        config.putBoolean(CarrierConfigManager.KEY_AUTO_RETRY_FAILED_WIFI_EMERGENCY_CALL, true);
+
+        // 2. VoLTE / ViLTE / VoNR (5G Standalone Voice)
+        config.putBoolean(CarrierConfigManager.KEY_CARRIER_VOLTE_AVAILABLE_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_ENHANCED_4G_LTE_ON_BY_DEFAULT_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_HIDE_ENHANCED_4G_LTE_BOOL, false);
+        config.putBoolean(CarrierConfigManager.KEY_EDITABLE_ENHANCED_4G_LTE_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_CARRIER_VT_AVAILABLE_BOOL, true);
+        config.putBoolean(
+                CarrierConfigManager.KEY_IGNORE_DATA_ENABLED_CHANGED_FOR_VIDEO_CALLS, true);
+        config.putBoolean(CarrierConfigManager.KEY_VONR_ENABLED_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_VONR_ON_BY_DEFAULT_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_VONR_SETTING_VISIBILITY_BOOL, true);
+
+        // 3. Bypass IMS Provisioning / GBA / Entitlement Lockouts
+        config.putBoolean(CarrierConfigManager.KEY_CARRIER_VOLTE_PROVISIONING_REQUIRED_BOOL, false);
+        config.putBoolean(
+                CarrierConfigManager.KEY_CARRIER_VOLTE_OVERRIDE_WFC_PROVISIONING_BOOL, false);
+        config.putBoolean(CarrierConfigManager.KEY_CARRIER_IMS_GBA_REQUIRED_BOOL, false);
+        config.putBoolean(CarrierConfigManager.KEY_CARRIER_UT_PROVISIONING_REQUIRED_BOOL, false);
+        config.putPersistableBundle(
+                CarrierConfigManager.Ims.KEY_MMTEL_REQUIRES_PROVISIONING_BUNDLE,
+                new PersistableBundle());
+        config.putBoolean(
+                CarrierConfigManager.ImsServiceEntitlement.KEY_IMS_PROVISIONING_BOOL, false);
+        config.putBoolean(
+                CarrierConfigManager.ImsServiceEntitlement.KEY_SHOW_VOWIFI_WEBVIEW_BOOL, false);
+        config.putBoolean(
+                CarrierConfigManager.ImsServiceEntitlement.KEY_SKIP_WFC_ACTIVATION_BOOL, true);
+
+        // 4. 5G NR (NSA + SA) & Network Selection Unlock
+        config.putIntArray(
+                CarrierConfigManager.KEY_CARRIER_NR_AVAILABILITIES_INT_ARRAY,
+                new int[] {
+                    CarrierConfigManager.CARRIER_NR_AVAILABILITY_NSA,
+                    CarrierConfigManager.CARRIER_NR_AVAILABILITY_SA
+                });
+        config.putInt(
+                CarrierConfigManager.Ims.KEY_NR_SA_DISABLE_POLICY_INT,
+                CarrierConfigManager.Ims.NR_SA_DISABLE_POLICY_NONE);
+        config.putBoolean(CarrierConfigManager.KEY_LTE_ENABLED_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_HIDE_PREFERRED_NETWORK_TYPE_BOOL, false);
+        config.putBoolean(CarrierConfigManager.KEY_HIDE_CARRIER_NETWORK_SETTINGS_BOOL, false);
+        config.putBoolean(CarrierConfigManager.KEY_OPERATOR_SELECTION_EXPAND_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_ONLY_AUTO_SELECT_IN_HOME_NETWORK_BOOL, false);
+        config.putBoolean(CarrierConfigManager.KEY_CSP_ENABLED_BOOL, false);
+        config.putBoolean(CarrierConfigManager.KEY_PREFER_3G_VISIBILITY_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_HIDE_SIM_LOCK_SETTINGS_BOOL, false);
+        config.putBoolean(CarrierConfigManager.KEY_HIDE_RADIO_INFO_ON_USER_BUILD_BOOL, false);
+
+        // 5. Tethering / Hotspot Unlock
+        config.putBoolean(CarrierConfigManager.KEY_CARRIER_SUPPORTS_TETHERING_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_REQUIRE_ENTITLEMENT_CHECKS_BOOL, false);
+
+        // 6. Full APN Unlock (including IMS & DUN) & Fast Reconnect
+        config.putBoolean(CarrierConfigManager.KEY_APN_EXPAND_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_ALLOW_ADDING_APNS_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_HIDE_IMS_APN_BOOL, false);
+        config.putBoolean(CarrierConfigManager.KEY_HIDE_PRESET_APN_DETAILS_BOOL, false);
+        config.putBoolean(CarrierConfigManager.KEY_SHOW_APN_SETTING_CDMA_BOOL, true);
+        config.putStringArray(
+                CarrierConfigManager.KEY_READ_ONLY_APN_TYPES_STRING_ARRAY, new String[0]);
+        config.putStringArray(
+                CarrierConfigManager.KEY_READ_ONLY_APN_FIELDS_STRING_ARRAY, new String[0]);
+        config.putStringArray(
+                CarrierConfigManager.KEY_DISALLOW_ADDING_APN_STRING_ARRAY, new String[0]);
+        config.putBoolean(CarrierConfigManager.KEY_USE_DEFAULT_IMS_APN_WHEN_ABSENT_BOOL, true);
+        config.putString(
+                CarrierConfigManager.Apn.KEY_SETTINGS_DEFAULT_PROTOCOL_STRING, "IPV4V6");
+        config.putString(
+                CarrierConfigManager.Apn.KEY_SETTINGS_DEFAULT_ROAMING_PROTOCOL_STRING, "IPV4V6");
+        config.putLong(
+                CarrierConfigManager.KEY_CARRIER_DATA_CALL_APN_RETRY_AFTER_DISCONNECT_LONG, 1000L);
+
+        // 7. IMS Calling, Supplementary Services (UT w/ CSFB fallback) & HD Audio
+        config.putBoolean(CarrierConfigManager.KEY_CARRIER_SUPPORTS_SS_OVER_UT_BOOL, true);
+        config.putBoolean(
+                CarrierConfigManager.ImsSs.KEY_USE_CSFB_ON_XCAP_OVER_UT_FAILURE_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_CARRIER_ALLOW_TRANSFER_IMS_CALL_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_CARRIER_ALLOW_DEFLECT_IMS_CALL_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_SUPPORT_CONFERENCE_CALL_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_SUPPORT_IMS_CONFERENCE_CALL_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_SUPPORT_MANAGE_IMS_CONFERENCE_CALL_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_SUPPORT_ADD_CONFERENCE_PARTICIPANTS_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_SUPPORT_ADHOC_CONFERENCE_CALLS_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_SUPPORT_VIDEO_CONFERENCE_CALL_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_ALLOW_HOLD_IN_IMS_CALL_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_ALLOW_ADD_CALL_DURING_VIDEO_CALL_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_ALLOW_HOLD_VIDEO_CALL_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_SUPPORT_PAUSE_IMS_VIDEO_CALLS_BOOL, true);
+        config.putBoolean(
+                CarrierConfigManager.KEY_ALLOW_MERGE_WIFI_CALLS_WHEN_VOWIFI_OFF_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_DISPLAY_HD_AUDIO_PROPERTY_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_WIFI_CALLS_CAN_BE_HD_AUDIO, true);
+        config.putBoolean(CarrierConfigManager.KEY_VIDEO_CALLS_CAN_BE_HD_AUDIO, true);
+        config.putBoolean(
+                CarrierConfigManager.KEY_ALLOW_USSD_REQUESTS_VIA_TELEPHONY_MANAGER_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_CALL_FORWARDING_VISIBILITY_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_CALL_BARRING_VISIBILITY_BOOL, true);
+        config.putBoolean(
+                CarrierConfigManager.KEY_SUPPORT_3GPP_CALL_FORWARDING_WHILE_ROAMING_BOOL, true);
+        config.putBoolean(
+                CarrierConfigManager.KEY_SUPPORT_IMS_CALL_FORWARDING_WHILE_ROAMING_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_EDITABLE_VOICEMAIL_NUMBER_SETTING_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_HIDE_VOICEMAIL_NUMBER_SETTING_BOOL, false);
+        config.putBoolean(
+                CarrierConfigManager.ImsVoice.KEY_CARRIER_VOLTE_ROAMING_AVAILABLE_BOOL, true);
+        config.putBoolean(CarrierConfigManager.ImsSms.KEY_SMS_OVER_IMS_SUPPORTED_BOOL, true);
+        config.putBoolean(CarrierConfigManager.ImsSms.KEY_SMS_CSFB_RETRY_ON_FAILURE_BOOL, true);
+
+        // 8. SIM Status Diagnostics & Carrier Aggregation (4G+/5G+) Icons
+        config.putBoolean(CarrierConfigManager.KEY_SHOW_IMS_REGISTRATION_STATUS_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_SHOW_ICCID_IN_SIM_STATUS_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_SHOW_CARRIER_ID_IN_SIM_STATUS_BOOL, true);
+        config.putBoolean(CarrierConfigManager.KEY_HIDE_LTE_PLUS_DATA_ICON_BOOL, false);
+        config.putBoolean(CarrierConfigManager.KEY_ENABLE_NR_ADVANCED_WHILE_ROAMING_BOOL, true);
     }
 
     @Override

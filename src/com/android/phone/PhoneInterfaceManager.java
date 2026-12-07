@@ -2390,6 +2390,18 @@ public class PhoneInterfaceManager extends ITelephony.Stub {
     }
 
     /** Private constructor; @see init() */
+    /** Location access for radio identifiers; Samar's radio layer withholds them per app. */
+    private LocationAccessPolicy.LocationPermissionResult checkRadioLocationPermission(
+            LocationAccessPolicy.LocationPermissionQuery query) {
+        LocationAccessPolicy.LocationPermissionResult result =
+                LocationAccessPolicy.checkLocationPermission(mApp, query);
+        if (result == LocationAccessPolicy.LocationPermissionResult.ALLOWED
+                && SamarRadio.hides(query.callingUid)) {
+            return LocationAccessPolicy.LocationPermissionResult.DENIED_SOFT;
+        }
+        return result;
+    }
+
     private PhoneInterfaceManager(PhoneGlobals app, FeatureFlags featureFlags) {
         mApp = app;
         mFeatureFlags = featureFlags;
@@ -2788,7 +2800,7 @@ public class PhoneInterfaceManager extends ITelephony.Stub {
         }
 
         LocationAccessPolicy.LocationPermissionResult locationResult =
-                LocationAccessPolicy.checkLocationPermission(mApp,
+                checkRadioLocationPermission(
                         new LocationAccessPolicy.LocationPermissionQuery.Builder()
                                 .setCallingPackage(callingPackage)
                                 .setCallingFeatureId(null)
@@ -3335,7 +3347,7 @@ public class PhoneInterfaceManager extends ITelephony.Stub {
                 .checkPackage(Binder.getCallingUid(), callingPackage);
 
         LocationAccessPolicy.LocationPermissionResult locationResult =
-                LocationAccessPolicy.checkLocationPermission(mApp,
+                checkRadioLocationPermission(
                         new LocationAccessPolicy.LocationPermissionQuery.Builder()
                                 .setCallingPackage(callingPackage)
                                 .setCallingFeatureId(callingFeatureId)
@@ -3480,7 +3492,7 @@ public class PhoneInterfaceManager extends ITelephony.Stub {
                 .checkPackage(Binder.getCallingUid(), callingPackage);
 
         LocationAccessPolicy.LocationPermissionResult locationResult =
-                LocationAccessPolicy.checkLocationPermission(mApp,
+                checkRadioLocationPermission(
                         new LocationAccessPolicy.LocationPermissionQuery.Builder()
                                 .setCallingPackage(callingPackage)
                                 .setCallingFeatureId(callingFeatureId)
@@ -3547,7 +3559,7 @@ public class PhoneInterfaceManager extends ITelephony.Stub {
                 .checkPackage(Binder.getCallingUid(), callingPackage);
 
         LocationAccessPolicy.LocationPermissionResult locationResult =
-                LocationAccessPolicy.checkLocationPermission(mApp,
+                checkRadioLocationPermission(
                         new LocationAccessPolicy.LocationPermissionQuery.Builder()
                                 .setCallingPackage(callingPackage)
                                 .setCallingFeatureId(callingFeatureId)
@@ -6490,7 +6502,7 @@ public class PhoneInterfaceManager extends ITelephony.Stub {
         TelephonyPermissions.enforceCallingOrSelfModifyPermissionOrCarrierPrivilege(
                 mApp, subId, "getCellNetworkScanResults");
         LocationAccessPolicy.LocationPermissionResult locationResult =
-                LocationAccessPolicy.checkLocationPermission(mApp,
+                checkRadioLocationPermission(
                         new LocationAccessPolicy.LocationPermissionQuery.Builder()
                                 .setCallingPackage(callingPackage)
                                 .setCallingFeatureId(callingFeatureId)
@@ -6749,7 +6761,7 @@ public class PhoneInterfaceManager extends ITelephony.Stub {
         LocationAccessPolicy.LocationPermissionResult locationResult =
                 LocationAccessPolicy.LocationPermissionResult.DENIED_HARD;
         if (!renounceFineLocationAccess) {
-            locationResult = LocationAccessPolicy.checkLocationPermission(mApp,
+            locationResult = checkRadioLocationPermission(
                     new LocationAccessPolicy.LocationPermissionQuery.Builder()
                             .setCallingPackage(callingPackage)
                             .setCallingFeatureId(callingFeatureId)
@@ -8543,7 +8555,7 @@ public class PhoneInterfaceManager extends ITelephony.Stub {
         boolean hasCoarsePermission = false;
         if (!renounceFineLocationAccess) {
             LocationAccessPolicy.LocationPermissionResult fineLocationResult =
-                    LocationAccessPolicy.checkLocationPermission(mApp,
+                    checkRadioLocationPermission(
                             new LocationAccessPolicy.LocationPermissionQuery.Builder()
                                     .setCallingPackage(callingPackage)
                                     .setCallingFeatureId(callingFeatureId)
@@ -8561,7 +8573,7 @@ public class PhoneInterfaceManager extends ITelephony.Stub {
 
         if (!renounceCoarseLocationAccess) {
             LocationAccessPolicy.LocationPermissionResult coarseLocationResult =
-                    LocationAccessPolicy.checkLocationPermission(mApp,
+                    checkRadioLocationPermission(
                             new LocationAccessPolicy.LocationPermissionQuery.Builder()
                                     .setCallingPackage(callingPackage)
                                     .setCallingFeatureId(callingFeatureId)
@@ -12272,7 +12284,7 @@ public class PhoneInterfaceManager extends ITelephony.Stub {
             String callingFeatureId) {
         mAppOps.checkPackage(Binder.getCallingUid(), callingPackage);
         LocationAccessPolicy.LocationPermissionResult fineLocationResult =
-                LocationAccessPolicy.checkLocationPermission(mApp,
+                checkRadioLocationPermission(
                         new LocationAccessPolicy.LocationPermissionQuery.Builder()
                                 .setCallingPackage(callingPackage)
                                 .setCallingFeatureId(callingFeatureId)

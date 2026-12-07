@@ -63,6 +63,7 @@ android_app {
 
     srcs: [
         ":framework-telephony-common-shared-srcs",
+        ":yasvara-samar-aidl",
         "src/**/*.java",
         "ecc/proto/**/*.proto",
         "src/com/android/phone/EventLogTags.logtags",

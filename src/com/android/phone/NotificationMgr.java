@@ -14,20 +14,8 @@
  * limitations under the License.
  */
 
-// QTI_BEGIN: 2024-11-19: Telephony: Deprecate TDSCDMA
-/*
- * Changes from Qualcomm Innovation Center, Inc. are provided under the following license:
- * Copyright (c) 2024 Qualcomm Innovation Center, Inc. All rights reserved.
- * SPDX-License-Identifier: BSD-3-Clause-Clear
- */
-
-// QTI_END: 2024-11-19: Telephony: Deprecate TDSCDMA
 package com.android.phone;
 
-// QTI_BEGIN: 2024-11-19: Telephony: Deprecate TDSCDMA
-import static com.qti.extphone.ExtTelephonyManager.FEATURE_TDSCDMA_SUPPORT;
-
-// QTI_END: 2024-11-19: Telephony: Deprecate TDSCDMA
 import static android.Manifest.permission.READ_PHONE_STATE;
 
 import android.annotation.NonNull;
@@ -78,10 +66,6 @@ import com.android.internal.telephony.flags.FeatureFlagsImpl;
 import com.android.internal.telephony.util.NotificationChannelController;
 import com.android.phone.settings.VoicemailSettingsActivity;
 
-// QTI_BEGIN: 2024-11-19: Telephony: Deprecate TDSCDMA
-import com.qti.extphone.ExtTelephonyManager;
-
-// QTI_END: 2024-11-19: Telephony: Deprecate TDSCDMA
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -103,10 +87,6 @@ public class NotificationMgr {
     private static final boolean DBG =
             (PhoneGlobals.DBG_LEVEL >= 1) && (SystemProperties.getInt("ro.debuggable", 0) == 1);
 
-// QTI_BEGIN: 2018-02-21: Telephony: MSIM: Add subId to voicemail intent
-    private static final String EXTRA_SUB_ID = "sub_id";
-
-// QTI_END: 2018-02-21: Telephony: MSIM: Add subId to voicemail intent
     // notification types
     static final int VOICEMAIL_NOTIFICATION = 3;
     static final int CALL_FORWARD_NOTIFICATION = 4;
@@ -163,10 +143,6 @@ public class NotificationMgr {
     // feature flags
     private final FeatureFlags mFeatureFlags;
 
-// QTI_BEGIN: 2024-11-19: Telephony: Deprecate TDSCDMA
-    private static ExtTelephonyManager sExtTelephonyManager;
-
-// QTI_END: 2024-11-19: Telephony: Deprecate TDSCDMA
     private final Handler mHandler = new Handler() {
         @Override
         public void handleMessage(Message msg) {
@@ -195,9 +171,6 @@ public class NotificationMgr {
         mUserManager = (UserManager) app.getSystemService(Context.USER_SERVICE);
         mSubscriptionManager = SubscriptionManager.from(mContext);
         mTelephonyManager = (TelephonyManager) app.getSystemService(Context.TELEPHONY_SERVICE);
-// QTI_BEGIN: 2024-11-19: Telephony: Deprecate TDSCDMA
-        sExtTelephonyManager = ExtTelephonyManager.getInstance(mContext);
-// QTI_END: 2024-11-19: Telephony: Deprecate TDSCDMA
         mFeatureFlags = new FeatureFlagsImpl();
     }
 
@@ -436,7 +409,7 @@ public class NotificationMgr {
                         && (userHandle.equals(subAssociatedUserHandle)
                             || (subAssociatedUserHandle == null && !isProfile))
                         && !maybeSendVoicemailNotificationUsingDefaultDialer(phone, vmCount,
-                        vmNumber, pendingIntent, isSettingsIntent, userHandle, isRefresh, subId)) {
+                        vmNumber, pendingIntent, isSettingsIntent, userHandle, isRefresh)) {
                     Log.i(LOG_TAG, "updateMwi: notify userHandle=" + userHandle);
                     notifyAsUser(
                             Integer.toString(subId) /* tag */,
@@ -455,7 +428,7 @@ public class NotificationMgr {
                         && (userHandle.equals(subAssociatedUserHandle)
                             || (subAssociatedUserHandle == null && !isProfile))
                         && !maybeSendVoicemailNotificationUsingDefaultDialer(phone, 0, null, null,
-                        false, userHandle, isRefresh, subId)) {
+                        false, userHandle, isRefresh)) {
                     Log.i(LOG_TAG, "notifyMwi: cancel userHandle=" + userHandle);
                     cancelAsUser(
                             Integer.toString(subId) /* tag */,
@@ -503,7 +476,7 @@ public class NotificationMgr {
      */
     private boolean maybeSendVoicemailNotificationUsingDefaultDialer(Phone phone, Integer count,
             String number, PendingIntent pendingIntent, boolean isSettingsIntent,
-            UserHandle userHandle, boolean isRefresh, int qtiSubId) {
+            UserHandle userHandle, boolean isRefresh) {
 
         if (shouldManageNotificationThroughDefaultDialer(userHandle)) {
             // It is possible that the phone is null here when we are dismissing the
@@ -559,7 +532,6 @@ public class NotificationMgr {
             intent.putExtra(TelephonyManager.EXTRA_PHONE_ACCOUNT_HANDLE,
                     PhoneUtils.makePstnPhoneAccountHandle(phone));
             intent.putExtra(TelephonyManager.EXTRA_IS_REFRESH, isRefresh);
-            intent.putExtra(EXTRA_SUB_ID, qtiSubId);
             if (count != null) {
                 intent.putExtra(TelephonyManager.EXTRA_NOTIFICATION_COUNT, count);
             }
@@ -928,6 +900,10 @@ public class NotificationMgr {
         int phoneId = SubscriptionManager.getPhoneId(subId);
         Phone phone = SubscriptionManager.isValidPhoneId(phoneId) ?
                 PhoneFactory.getPhone(phoneId) : PhoneFactory.getDefaultPhone();
+        if (phone == null) {
+            Log.w(LOG_TAG, "updateNetworkSelection: phone is null for subId " + subId);
+            return;
+        }
         if (TelephonyCapabilities.supportsNetworkSelection(phone)) {
             if (SubscriptionManager.isValidSubscriptionId(subId)
                     && mSubscriptionManager.isActiveSubId(subId)) {
@@ -1126,12 +1102,6 @@ public class NotificationMgr {
 
     private static boolean isTdscdmaSupported(@NonNull TelephonyManager telephonyManager,
             @NonNull PersistableBundle carrierConfig) {
-// QTI_BEGIN: 2024-11-19: Telephony: Deprecate TDSCDMA
-        if (!sExtTelephonyManager.isFeatureSupported(FEATURE_TDSCDMA_SUPPORT)) {
-            return false;
-        }
-
-// QTI_END: 2024-11-19: Telephony: Deprecate TDSCDMA
         if (carrierConfig.getBoolean(CarrierConfigManager.KEY_SUPPORT_TDSCDMA_BOOL)) {
             return true;
         }

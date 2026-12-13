@@ -22,16 +22,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Message;
 import android.os.PersistableBundle;
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
-import android.os.RemoteException;
-import android.os.ServiceManager;
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
 import android.telephony.CarrierConfigManager;
 import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
-// QTI_BEGIN: 2018-03-16: Telephony: P PPR1.180311.001 merge a927ba8f56c95ca3e2f3dc9ca700ed1542737bc6 - conflicts
 import android.telephony.TelephonyManager;
-// QTI_END: 2018-03-16: Telephony: P PPR1.180311.001 merge a927ba8f56c95ca3e2f3dc9ca700ed1542737bc6 - conflicts
 import android.text.Editable;
 import android.text.Spannable;
 import android.text.TextUtils;
@@ -46,16 +40,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.android.internal.telephony.Phone;
-// QTI_BEGIN: 2020-05-04: Telephony: 1.5 HAL version check support for sim-deperso
-import com.android.internal.telephony.RIL;
-// QTI_END: 2020-05-04: Telephony: 1.5 HAL version check support for sim-deperso
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
 import com.android.internal.telephony.uicc.IccCardApplicationStatus.PersoSubState;
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
 
-// QTI_BEGIN: 2021-02-10: Telephony: Move IExtTelephony to IExtPhone
-import com.qti.extphone.IDepersoResCallback;
-// QTI_END: 2021-02-10: Telephony: Move IExtTelephony to IExtPhone
 /**
  * "SIM network unlock" PIN entry screen.
  *
@@ -79,17 +65,9 @@ public class IccNetworkDepersonalizationPanel extends IccPanel {
     //events
     private static final int EVENT_ICC_NTWRK_DEPERSONALIZATION_RESULT = 100;
 
-// QTI_BEGIN: 2020-05-29: Telephony: Add HAL version check in Handler
-    //this enum value should match with error value being propagated from vendor
-    private int ERROR = 1;
-// QTI_END: 2020-05-29: Telephony: Add HAL version check in Handler
     private Phone mPhone;
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
     private int mPersoSubtype;
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
-// QTI_BEGIN: 2018-03-16: Telephony: P PPR1.180311.001 merge a927ba8f56c95ca3e2f3dc9ca700ed1542737bc6 - conflicts
     private static IccNetworkDepersonalizationPanel [] sNdpPanel =
-// QTI_END: 2018-03-16: Telephony: P PPR1.180311.001 merge a927ba8f56c95ca3e2f3dc9ca700ed1542737bc6 - conflicts
             new IccNetworkDepersonalizationPanel[
                     TelephonyManager.getDefault().getSupportedModemCount()];
     private SubscriptionInfo mSir;
@@ -98,17 +76,14 @@ public class IccNetworkDepersonalizationPanel extends IccPanel {
     private EditText     mPinEntry;
     private LinearLayout mEntryPanel;
     private LinearLayout mStatusPanel;
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
     private TextView     mPersoSubtypeText;
     private PersoSubState mPersoSubState;
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
     private TextView     mPhoneIdText;
     private TextView     mStatusText;
 
     private Button       mUnlockButton;
     private Button       mDismissButton;
 
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
     enum statusType {
         ENTRY,
         IN_PROGRESS,
@@ -116,13 +91,10 @@ public class IccNetworkDepersonalizationPanel extends IccPanel {
         SUCCESS
     }
 
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
     /**
      * Shows the network depersonalization dialog, but only if it is not already visible.
      */
-// QTI_BEGIN: 2018-03-16: Telephony: P PPR1.180311.001 merge a927ba8f56c95ca3e2f3dc9ca700ed1542737bc6 - conflicts
     public static void showDialog(Phone phone, int subType) {
-// QTI_END: 2018-03-16: Telephony: P PPR1.180311.001 merge a927ba8f56c95ca3e2f3dc9ca700ed1542737bc6 - conflicts
         int phoneId = phone == null ? 0: phone.getPhoneId();
         if (phoneId >= sShowingDialog.length) {
             Log.e(TAG, "[IccNetworkDepersonalizationPanel] showDialog; invalid phoneId" + phoneId);
@@ -134,29 +106,19 @@ public class IccNetworkDepersonalizationPanel extends IccPanel {
         }
         Log.i(TAG, "[IccNetworkDepersonalizationPanel] - showDialog; showing dialog.");
         sShowingDialog[phoneId] = true;
-// QTI_BEGIN: 2018-03-16: Telephony: P PPR1.180311.001 merge a927ba8f56c95ca3e2f3dc9ca700ed1542737bc6 - conflicts
         sNdpPanel[phoneId] = new IccNetworkDepersonalizationPanel(PhoneGlobals.getInstance(),
                 phone, subType);
         sNdpPanel[phoneId].show();
-// QTI_END: 2018-03-16: Telephony: P PPR1.180311.001 merge a927ba8f56c95ca3e2f3dc9ca700ed1542737bc6 - conflicts
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
     }
 
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
-// QTI_BEGIN: 2018-03-16: Telephony: P PPR1.180311.001 merge a927ba8f56c95ca3e2f3dc9ca700ed1542737bc6 - conflicts
     public static void dialogDismiss(int phoneId) {
-// QTI_END: 2018-03-16: Telephony: P PPR1.180311.001 merge a927ba8f56c95ca3e2f3dc9ca700ed1542737bc6 - conflicts
         if (phoneId >= sShowingDialog.length || !SubscriptionManager.isValidPhoneId(phoneId)) {
             Log.e(TAG, "[IccNetworkDepersonalizationPanel] - dismiss; invalid phoneId " + phoneId);
             return;
         }
         if (sNdpPanel[phoneId] != null && sShowingDialog[phoneId]) {
-// QTI_BEGIN: 2018-03-16: Telephony: P PPR1.180311.001 merge a927ba8f56c95ca3e2f3dc9ca700ed1542737bc6 - conflicts
             sNdpPanel[phoneId].dismiss();
-// QTI_END: 2018-03-16: Telephony: P PPR1.180311.001 merge a927ba8f56c95ca3e2f3dc9ca700ed1542737bc6 - conflicts
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
         }
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
     }
 
     //private textwatcher to control text entry.
@@ -179,95 +141,46 @@ public class IccNetworkDepersonalizationPanel extends IccPanel {
     private Handler mHandler = new Handler() {
         public void handleMessage(Message msg) {
             if (msg.what == EVENT_ICC_NTWRK_DEPERSONALIZATION_RESULT) {
-// QTI_BEGIN: 2020-05-29: Telephony: Add HAL version check in Handler
-                if (mPhone.getHalVersion().greaterOrEqual(RIL.RADIO_HAL_VERSION_1_5)) {
-                    AsyncResult res = (AsyncResult) msg.obj;
-                        if (res.exception != null) {
-                            if (DBG) log("network depersonalization request failure.");
-                            displayStatus(statusType.ERROR.name());
-                            postDelayed(new Runnable() {
-                                public void run() {
-                                    hideAlert();
-                                    mPinEntry.getText().clear();
-                                    mPinEntry.requestFocus();
-                                }
-                            }, 3000);
-                        } else {
-                            if (DBG) log("network depersonalization success.");
-                            displayStatus(statusType.SUCCESS.name());
-                            postDelayed(new Runnable() {
-                                public void run() {
-                                    dismiss();
-                                }
-                            }, 3000);
+                AsyncResult res = (AsyncResult) msg.obj;
+                if (res.exception != null) {
+                    if (DBG) log("network depersonalization request failure.");
+                    displayStatus(statusType.ERROR.name());
+                    postDelayed(new Runnable() {
+                        public void run() {
+                            hideAlert();
+                            mPinEntry.getText().clear();
+                            mPinEntry.requestFocus();
                         }
+                    }, 3000);
                 } else {
-                    //DepersoResult received ERROR/SUCCESS from vendor side
-                    if (msg.arg1 == ERROR) {
-// QTI_END: 2020-05-29: Telephony: Add HAL version check in Handler
-// QTI_BEGIN: 2020-05-04: Telephony: 1.5 HAL version check support for sim-deperso
-                        if (DBG) log("network depersonalization request failure.");
-                        displayStatus(statusType.ERROR.name());
-                        postDelayed(new Runnable() {
-                            public void run() {
-                                hideAlert();
-                                mPinEntry.getText().clear();
-                                mPinEntry.requestFocus();
-                            }
-                        }, 3000);
-                    } else {
-                        if (DBG) log("network depersonalization success.");
-                        displayStatus(statusType.SUCCESS.name());
-                        postDelayed(new Runnable() {
-                            public void run() {
-                                dismiss();
-                            }
-                        }, 3000);
-                    }
-// QTI_END: 2020-05-04: Telephony: 1.5 HAL version check support for sim-deperso
+                    if (DBG) log("network depersonalization success.");
+                    displayStatus(statusType.SUCCESS.name());
+                    postDelayed(new Runnable() {
+                        public void run() {
+                            dismiss();
+                        }
+                    }, 3000);
                 }
             }
-// QTI_BEGIN: 2020-05-29: Telephony: Add HAL version check in Handler
-        }
-// QTI_END: 2020-05-29: Telephony: Add HAL version check in Handler
-    };
-
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
-    private final IDepersoResCallback mCallback = new IDepersoResCallback.Stub() {
-        public void onDepersoResult(int result, int phoneId) {
-           log("on deperso result received: " +result);
-           Message msg = mHandler.obtainMessage(EVENT_ICC_NTWRK_DEPERSONALIZATION_RESULT, result,
-                   phoneId);
-           msg.sendToTarget();
         }
     };
 
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
+
     //constructor
     public IccNetworkDepersonalizationPanel(Context context) {
         super(context);
         mPhone = PhoneGlobals.getPhone();
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
         mPersoSubtype = PersoSubState.PERSOSUBSTATE_SIM_NETWORK.ordinal();
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
         mSir = SubscriptionManager.from(context)
                 .getActiveSubscriptionInfoForSimSlotIndex(mPhone.getPhoneId());
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
     }
 
     //constructor
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
-// QTI_BEGIN: 2018-03-16: Telephony: P PPR1.180311.001 merge a927ba8f56c95ca3e2f3dc9ca700ed1542737bc6 - conflicts
     public IccNetworkDepersonalizationPanel(Context context, Phone phone,
             int subtype) {
-// QTI_END: 2018-03-16: Telephony: P PPR1.180311.001 merge a927ba8f56c95ca3e2f3dc9ca700ed1542737bc6 - conflicts
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
         super(context);
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
         mPhone = phone == null ? PhoneGlobals.getPhone() : phone;
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
         mPersoSubtype = subtype;
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
         mSir = SubscriptionManager.from(context)
                 .getActiveSubscriptionInfoForSimSlotIndex(mPhone.getPhoneId());
     }
@@ -288,13 +201,9 @@ public class IccNetworkDepersonalizationPanel extends IccPanel {
         span.setSpan(mPinEntryWatcher, 0, text.length(), Spannable.SPAN_INCLUSIVE_INCLUSIVE);
 
         mEntryPanel = (LinearLayout) findViewById(R.id.entry_panel);
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
         mPersoSubtypeText = (TextView) findViewById(R.id.perso_subtype_text);
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
         mPhoneIdText = (TextView) findViewById(R.id.perso_phoneid_text);
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
         displayStatus(statusType.ENTRY.name());
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
 
         mUnlockButton = (Button) findViewById(R.id.ndp_unlock);
         mUnlockButton.setOnClickListener(mUnlockListener);
@@ -353,46 +262,35 @@ public class IccNetworkDepersonalizationPanel extends IccPanel {
             }
 
             log("Requesting De-Personalization for subtype " + mPersoSubtype);
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
 
             try {
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
                 mPhone.getIccCard().supplySimDepersonalization(mPersoSubState,pin,
-                       Message.obtain(mHandler, EVENT_ICC_NTWRK_DEPERSONALIZATION_RESULT));
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
+                        Message.obtain(mHandler, EVENT_ICC_NTWRK_DEPERSONALIZATION_RESULT));
             } catch (NullPointerException ex) {
-                log("NullPointerException @supplyIccDepersonalization" + ex);
+                log("NullPointerException @supplySimDepersonalization" + ex);
             }
             displayStatus(statusType.IN_PROGRESS.name());
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
         }
     };
 
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
     private void displayStatus(String type) {
         int label = 0;
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
 
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
         mPersoSubState = PersoSubState.values()[mPersoSubtype];
         log("displayStatus mPersoSubState: " +mPersoSubState.name() +"type: " +type);
 
         label = getContext().getResources().getIdentifier(mPersoSubState.name()
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
                 + "_" + type, "string", "android");
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
+
         if (label == 0) {
             log ("Unable to get the PersoSubType string");
             return;
         }
 
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
         if(!PersoSubState.isPersoLocked(mPersoSubState)) {
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
             log ("Unsupported Perso Subtype :" + mPersoSubState.name());
             return;
         }
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
         if(mSir != null) {
             CharSequence displayName = mSir.getDisplayName();
             log("Operator displayName is: " + displayName + "phoneId: " + mPhone.getPhoneId());
@@ -405,26 +303,14 @@ public class IccNetworkDepersonalizationPanel extends IccPanel {
             }
         }
 
-       CharSequence displayName = mSir.getDisplayName();
-       log("Operator displayName is: " + displayName + "phoneId: " + mPhone.getPhoneId());
-
-        // Displaying Operator displayName  on UI
-        String phoneIdText = getContext().getString(R.string.label_phoneid)
-                + ": " + displayName;
-        mPhoneIdText.setText(phoneIdText);
-
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
         if (type == statusType.ENTRY.name()) {
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
             String displayText = getContext().getString(label);
             mPersoSubtypeText.setText(displayText);
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
         } else {
             mStatusText.setText(label);
             mEntryPanel.setVisibility(View.GONE);
             mStatusPanel.setVisibility(View.VISIBLE);
         }
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
     }
 
     private void hideAlert() {
@@ -440,8 +326,6 @@ public class IccNetworkDepersonalizationPanel extends IccPanel {
     };
 
     private void log(String msg) {
-// QTI_BEGIN: 2018-02-26: Telephony: * Telephony: SIM De-personalization
         Log.d(TAG, "[IccNetworkDepersonalizationPanel] " + msg);
-// QTI_END: 2018-02-26: Telephony: * Telephony: SIM De-personalization
     }
 }

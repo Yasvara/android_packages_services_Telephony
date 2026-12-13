@@ -159,29 +159,24 @@ public class CdmaCallForwardOptions extends TimeConsumingPreferenceActivity {
     public void onResume() {
         super.onResume();
 
-        // TODO(b/168714925) this variable is a placeholder
-// QTI_BEGIN: 2022-04-21: Telephony: Update call forwarding summary properly under CDMA call setting.
-        int tempServiceClass = CommandsInterface.SERVICE_CLASS_VOICE;
-// QTI_END: 2022-04-21: Telephony: Update call forwarding summary properly under CDMA call setting.
-
         if (mFirstResume) {
             if (mIcicle == null) {
                 Log.d(LOG_TAG, "start to init ");
                 CallForwardEditPreference pref = mPreferences.get(mInitIndex);
-                pref.init(this, mPhone, mReplaceInvalidCFNumbers, tempServiceClass, mCallForwardByUssd);
+                pref.init(this, mPhone, mReplaceInvalidCFNumbers, mCallForwardByUssd);
                 pref.startCallForwardOptionsQuery();
 
             } else {
                 mInitIndex = mPreferences.size();
 
                 for (CallForwardEditPreference pref : mPreferences) {
-                    Bundle bundle = mIcicle.getParcelable(pref.getKey());
+                    Bundle bundle = mIcicle.getParcelable(pref.getKey(), Bundle.class);
                     pref.setToggled(bundle.getBoolean(KEY_TOGGLE));
                     pref.setEnabled(bundle.getBoolean(KEY_ENABLE));
                     CallForwardInfo cf = new CallForwardInfo();
                     cf.number = bundle.getString(KEY_NUMBER);
                     cf.status = bundle.getInt(KEY_STATUS);
-                    pref.init(this, mPhone, mReplaceInvalidCFNumbers, tempServiceClass, mCallForwardByUssd);
+                    pref.init(this, mPhone, mReplaceInvalidCFNumbers, mCallForwardByUssd);
                     pref.restoreCallForwardInfo(cf);
                 }
             }
@@ -208,15 +203,10 @@ public class CdmaCallForwardOptions extends TimeConsumingPreferenceActivity {
 
     @Override
     public void onFinished(Preference preference, boolean reading) {
-        // TODO(b/168714925) this variable is a placeholder
-// QTI_BEGIN: 2022-04-21: Telephony: Update call forwarding summary properly under CDMA call setting.
-        int tempServiceClass = CommandsInterface.SERVICE_CLASS_VOICE;
-// QTI_END: 2022-04-21: Telephony: Update call forwarding summary properly under CDMA call setting.
-
         if (mInitIndex < mPreferences.size()-1 && !isFinishing()) {
             mInitIndex++;
             CallForwardEditPreference pref = mPreferences.get(mInitIndex);
-            pref.init(this, mPhone, mReplaceInvalidCFNumbers, tempServiceClass, mCallForwardByUssd);
+            pref.init(this, mPhone, mReplaceInvalidCFNumbers, mCallForwardByUssd);
             pref.startCallForwardOptionsQuery();
         }
 

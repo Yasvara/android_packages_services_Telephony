@@ -17,9 +17,6 @@
 package com.android.phone.settings.fdn;
 
 import android.app.ActionBar;
-// QTI_BEGIN: 2024-05-21: Telephony: Use dialog to instead of toast when showing pin2 error.
-import android.app.AlertDialog;
-// QTI_END: 2024-05-21: Telephony: Use dialog to instead of toast when showing pin2 error.
 import android.app.FragmentManager;
 import android.app.FragmentTransaction;
 import android.os.AsyncResult;
@@ -32,12 +29,10 @@ import android.util.Log;
 import android.view.MenuItem;
 import android.widget.Toast;
 
+import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.telephony.CommandException;
 import com.android.internal.telephony.Phone;
 import com.android.phone.CallFeaturesSetting;
-// QTI_BEGIN: 2024-05-21: Telephony: Use dialog to instead of toast when showing pin2 error.
-import com.android.phone.FrameworksUtils;
-// QTI_END: 2024-05-21: Telephony: Use dialog to instead of toast when showing pin2 error.
 import com.android.phone.PhoneGlobals;
 import com.android.phone.R;
 import com.android.phone.SubscriptionInfoHelper;
@@ -390,12 +385,7 @@ public class FdnSetting extends PreferenceActivity
             }
         }
         log("displayMessage: attemptsRemaining=" + attemptsRemaining + " s=" + s);
-// QTI_BEGIN: 2024-05-21: Telephony: Use dialog to instead of toast when showing pin2 error.
-        AlertDialog dialog = FrameworksUtils.makeAlertDialogBuilder(this)
-            .setMessage(s)
-            .create();
-        dialog.show();
-// QTI_END: 2024-05-21: Telephony: Use dialog to instead of toast when showing pin2 error.
+        Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
     }
 
     private void displayMessage(int strId) {
@@ -532,7 +522,13 @@ public class FdnSetting extends PreferenceActivity
                         .SYSTEM_FLAG_HIDE_NON_SYSTEM_OVERLAY_WINDOWS);
 
         mSubscriptionInfoHelper = new SubscriptionInfoHelper(this, getIntent());
-        mPhone = mSubscriptionInfoHelper.getPhone();
+        try {
+            mPhone = getPhone();
+        } catch (IllegalStateException e) {
+            Log.e(LOG_TAG, "Phone is not ready", e);
+            finish();
+            return;
+        }
 
         addPreferencesFromResource(R.xml.fdn_setting);
 
@@ -643,24 +639,25 @@ public class FdnSetting extends PreferenceActivity
         displayPinChangeDialog(button, 0, true);
     }
 
-    private void showFdnErrorDialog(int dialogId, int errorId, int attemptsRemaining) {
-        final FragmentManager fragmentManager = getFragmentManager();
-        FdnErrorDialogFragment dialogFragment = (FdnErrorDialogFragment) fragmentManager
-                .findFragmentByTag(FdnErrorDialogFragment.TAG_PIN2_LOCKED_DIALOG);
-        if (dialogFragment == null) {
-            dialogFragment = new FdnErrorDialogFragment();
-            Bundle args = new Bundle();
-            args.putInt(FdnErrorDialogFragment.KEY_DIALOG_ID, dialogId);
-            args.putInt(FdnErrorDialogFragment.KEY_ERROR_MSG, errorId);
-            args.putInt(FdnErrorDialogFragment.KEY_ATTEMPTS_REMAINING, attemptsRemaining);
-
-            dialogFragment.setArguments(args);
-            dialogFragment.show(fragmentManager, FdnErrorDialogFragment.TAG_PIN2_LOCKED_DIALOG);
-        } else {
-            FragmentTransaction transaction = fragmentManager.beginTransaction();
-            transaction.show(dialogFragment);
-            transaction.commitNow();
+    @VisibleForTesting
+    void showFdnErrorDialog(int dialogId, int errorId, int attemptsRemaining) {
+        if (isFinishing() || isDestroyed()) {
+            return;
         }
+        FdnErrorDialogFragment.show(getFragmentManager(), dialogId, errorId, attemptsRemaining);
+    }
+
+    @VisibleForTesting
+    public interface PhoneReader {
+        Phone getPhone(SubscriptionInfoHelper helper);
+    }
+
+    @VisibleForTesting
+    public static PhoneReader sPhoneReader = SubscriptionInfoHelper::getPhone;
+
+    @VisibleForTesting
+    Phone getPhone() {
+        return sPhoneReader.getPhone(mSubscriptionInfoHelper);
     }
 }
 

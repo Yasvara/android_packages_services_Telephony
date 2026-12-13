@@ -14,14 +14,6 @@
  * limitations under the License.
  */
 
-// QTI_BEGIN: 2024-06-13: Telephony: Fix call forwarding alert issue in airplane mode
-/**
-* Changes from Qualcomm Innovation Center, Inc. are provided under the following license:
-* Copyright (c) 2024 Qualcomm Innovation Center, Inc. All rights reserved.
-* SPDX-License-Identifier: BSD-3-Clause-Clear
-*/
-
-// QTI_END: 2024-06-13: Telephony: Fix call forwarding alert issue in airplane mode
 package com.android.phone;
 
 import android.app.AlertDialog;
@@ -30,8 +22,6 @@ import android.app.ProgressDialog;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.DialogInterface;
-import android.content.Intent;
-import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
@@ -40,28 +30,14 @@ import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Message;
-import android.os.RemoteException;
-// QTI_BEGIN: 2018-02-23: Telephony: Enable proprietary MobileNetworkSettings
-import android.os.ServiceManager;
-// QTI_END: 2018-02-23: Telephony: Enable proprietary MobileNetworkSettings
-import android.os.SystemProperties;
 import android.os.PersistableBundle;
 import android.os.UserHandle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.telecom.PhoneAccount;
 import android.telecom.PhoneAccountHandle;
-// QTI_BEGIN: 2021-11-03: Telephony: Add SIM info to USSD sessions on UI
-import android.telecom.TelecomManager;
-// QTI_END: 2021-11-03: Telephony: Add SIM info to USSD sessions on UI
 import android.telephony.CarrierConfigManager;
-// QTI_BEGIN: 2023-01-18: Telephony: IMS : Move RTT downgrade and upgrade logic completely to AOSP.
-import android.telephony.SubscriptionInfo;
-// QTI_END: 2023-01-18: Telephony: IMS : Move RTT downgrade and upgrade logic completely to AOSP.
 import android.telephony.SubscriptionManager;
-// QTI_BEGIN: 2021-11-03: Telephony: Add SIM info to USSD sessions on UI
-import android.telephony.TelephonyManager;
-// QTI_END: 2021-11-03: Telephony: Add SIM info to USSD sessions on UI
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.ContextThemeWrapper;
@@ -72,24 +48,19 @@ import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.Toast;
 
+import androidx.annotation.VisibleForTesting;
+
 import com.android.internal.telephony.Call;
 import com.android.internal.telephony.IccCard;
 import com.android.internal.telephony.MmiCode;
 import com.android.internal.telephony.Phone;
 import com.android.internal.telephony.PhoneFactory;
+import com.android.internal.telephony.flags.Flags;
 import com.android.phone.settings.SuppServicesUiUtil;
-// QTI_BEGIN: 2023-01-18: Telephony: IMS : Move RTT downgrade and upgrade logic completely to AOSP.
-import com.android.services.telephony.TelecomAccountRegistry;
-// QTI_END: 2023-01-18: Telephony: IMS : Move RTT downgrade and upgrade logic completely to AOSP.
 import com.android.telephony.Rlog;
 
-import java.io.IOException;
 import java.util.List;
 
-// QTI_BEGIN: 2018-02-23: Telephony: Enable proprietary MobileNetworkSettings
-import org.codeaurora.internal.IExtTelephony;
-
-// QTI_END: 2018-02-23: Telephony: Enable proprietary MobileNetworkSettings
 /**
  * Misc utilities for the Phone app.
  */
@@ -115,15 +86,6 @@ public class PhoneUtils {
      */
     private static final int THEME = com.android.internal.R.style.Theme_DeviceDefault_Dialog_Alert;
 
-// QTI_BEGIN: 2018-03-30: Telephony: IMS: Add UT interface to query CF setting for service class.
-    /** Extra key to identify the service class voice or video */
-    public static final String SERVICE_CLASS = "service_class";
-// QTI_END: 2018-03-30: Telephony: IMS: Add UT interface to query CF setting for service class.
-
-// QTI_BEGIN: 2018-06-13: Telephony: MSIM: Emergency account handle support
-    private static final int PRIMARY_STACK_MODEM_ID = 0;
-
-// QTI_END: 2018-06-13: Telephony: MSIM: Emergency account handle support
     /** USSD information used to aggregate all USSD messages */
     private static StringBuilder sUssdMsg = new StringBuilder();
 
@@ -139,19 +101,13 @@ public class PhoneUtils {
      * Handle the MMIInitiate message and put up an alert that lets
      * the user cancel the operation, if applicable.
      *
-// QTI_BEGIN: 2021-11-03: Telephony: Add SIM info to USSD sessions on UI
-     * @param phone the Phone object.
-// QTI_END: 2021-11-03: Telephony: Add SIM info to USSD sessions on UI
      * @param context context to get strings.
      * @param mmiCode the MmiCode object being started.
      * @param buttonCallbackMessage message to post when button is clicked.
      * @param previousAlert a previous alert used in this activity.
      * @return the dialog handle
      */
-// QTI_BEGIN: 2021-11-03: Telephony: Add SIM info to USSD sessions on UI
-    static Dialog displayMMIInitiate(Phone phone,
-                                          Context context,
-// QTI_END: 2021-11-03: Telephony: Add SIM info to USSD sessions on UI
+    static Dialog displayMMIInitiate(Context context,
                                           MmiCode mmiCode,
                                           Message buttonCallbackMessage,
                                           Dialog previousAlert) {
@@ -202,17 +158,6 @@ public class PhoneUtils {
 
             // create the indeterminate progress dialog and display it.
             ProgressDialog pd = new ProgressDialog(context, THEME);
-            if (QtiPhoneUtilsHelper.isMultiSimMode() && phone != null) {
-// QTI_BEGIN: 2021-11-03: Telephony: Add SIM info to USSD sessions on UI
-                pd.setTitle(context.getText(R.string.ussdinitiated_title));
-// QTI_END: 2021-11-03: Telephony: Add SIM info to USSD sessions on UI
-                PhoneAccount account = QtiPhoneUtilsHelper.getPhoneAccount(phone.getSubId());
-// QTI_BEGIN: 2021-11-03: Telephony: Add SIM info to USSD sessions on UI
-                if (account != null && account.getIcon() != null) {
-                    pd.setIcon(account.getIcon().loadDrawable(context));
-                }
-            }
-// QTI_END: 2021-11-03: Telephony: Add SIM info to USSD sessions on UI
             pd.setMessage(context.getText(R.string.ussdRunning));
             pd.setCancelable(false);
             pd.setIndeterminate(true);
@@ -400,31 +345,17 @@ public class PhoneUtils {
                     };
 
                 // build the dialog
-                final AlertDialog newDialog =
-                        new AlertDialog.Builder(contextThemeWrapper)
+                AlertDialog.Builder builder = new AlertDialog.Builder(contextThemeWrapper)
                         .setMessage(text)
                         .setView(dialogView)
                         .setPositiveButton(R.string.send_button, mUSSDDialogListener)
                         .setNegativeButton(R.string.cancel, mUSSDDialogListener)
-                        .setCancelable(false)
-                        .create();
+                        .setCancelable(false);
 
-                if (QtiPhoneUtilsHelper.isMultiSimMode() && phone != null) {
-                    PhoneAccount account = QtiPhoneUtilsHelper.getPhoneAccount(phone.getSubId());
-// QTI_BEGIN: 2021-11-03: Telephony: Add SIM info to USSD sessions on UI
-                    if (account != null && account.getIcon() != null) {
-                        newDialog.setIcon(account.getIcon().loadDrawable(context));
-                    }
-                    if (phone.getCarrierName() != null) {
-                        newDialog.setTitle(app.getResources().getString(
-                                R.string.carrier_mmi_msg_title, phone.getCarrierName()));
-                    } else {
-                        newDialog.setTitle(app.getResources().getString(
-                               R.string.default_carrier_mmi_msg_title));
-                    }
-                }
+                builder.setTitle(getUssdDialogTitle(app, phone));
 
-// QTI_END: 2021-11-03: Telephony: Add SIM info to USSD sessions on UI
+                final AlertDialog newDialog = builder.create();
+
                 // attach the key listener to the dialog's input field and make
                 // sure focus is set.
                 final View.OnKeyListener mUSSDDialogInputListener =
@@ -472,20 +403,29 @@ public class PhoneUtils {
 
         if (callsRingerMode == AudioManager.RINGER_MODE_NORMAL) {
             log("playSound : RINGER_MODE_NORMAL");
+            MediaPlayer mediaPlayer = null;
             try {
                 Uri notificationUri = RingtoneManager.getDefaultUri(
                         RingtoneManager.TYPE_NOTIFICATION);
-                MediaPlayer mediaPlayer = new MediaPlayer();
-                mediaPlayer.setDataSource(context, notificationUri);
-                AudioAttributes aa = new AudioAttributes.Builder()
-                        .setLegacyStreamType(AudioManager.STREAM_NOTIFICATION)
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                        .build();
-                mediaPlayer.setAudioAttributes(aa);
-                mediaPlayer.setLooping(false);
-                mediaPlayer.prepare();
-                mediaPlayer.start();
-            } catch (IOException e) {
+                if (notificationUri != null) {
+                    mediaPlayer = new MediaPlayer();
+                    mediaPlayer.setDataSource(context, notificationUri);
+                    AudioAttributes aa = new AudioAttributes.Builder()
+                            .setLegacyStreamType(AudioManager.STREAM_NOTIFICATION)
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                            .build();
+                    mediaPlayer.setAudioAttributes(aa);
+                    mediaPlayer.setLooping(false);
+                    mediaPlayer.setOnCompletionListener(MediaPlayer::release);
+                    mediaPlayer.prepare();
+                    mediaPlayer.start();
+                } else {
+                    log("playSound : notificationUri is null");
+                }
+            } catch (Exception e) {
+                if (mediaPlayer != null) {
+                    mediaPlayer.release();
+                }
                 log("playSound exception : " + e);
             }
         } else if (callsRingerMode == AudioManager.RINGER_MODE_VIBRATE) {
@@ -555,24 +495,23 @@ public class PhoneUtils {
                     .insert(0, app.getResources().getString(R.string.ussd_dialog_sep))
                     .insert(0, "\n");
         }
-        if (phone != null && phone.getCarrierName() != null) {
-            ussdDialog.setTitle(app.getResources().getString(R.string.carrier_mmi_msg_title,
-                    phone.getCarrierName()));
-        } else {
-            ussdDialog
-                    .setTitle(app.getResources().getString(R.string.default_carrier_mmi_msg_title));
-        }
-        if (QtiPhoneUtilsHelper.isMultiSimMode() && phone != null) {
-            PhoneAccount account = QtiPhoneUtilsHelper.getPhoneAccount(phone.getSubId());
-// QTI_BEGIN: 2021-11-03: Telephony: Add SIM info to USSD sessions on UI
-            if (account != null && account.getIcon() != null) {
-                ussdDialog.setIcon(account.getIcon().loadDrawable(context));
-            }
-        }
-// QTI_END: 2021-11-03: Telephony: Add SIM info to USSD sessions on UI
+        ussdDialog.setTitle(getUssdDialogTitle(app, phone));
         sUssdMsg.insert(0, text);
         ussdDialog.setMessage(sUssdMsg.toString());
         ussdDialog.show();
+    }
+
+    /**
+     * Gets the title for USSD dialogs based on carrier name.
+     */
+    @VisibleForTesting
+    static String getUssdDialogTitle(PhoneGlobals app, Phone phone) {
+        if (phone != null && !TextUtils.isEmpty(phone.getCarrierName())) {
+            return app.getResources().getString(R.string.carrier_mmi_msg_title,
+                    phone.getCarrierName());
+        } else {
+            return app.getResources().getString(R.string.default_carrier_mmi_msg_title);
+        }
     }
 
     /**
@@ -602,6 +541,7 @@ public class PhoneUtils {
         }
         return canceled;
     }
+
 
     //
     // Misc UI policy helper functions
@@ -634,23 +574,10 @@ public class PhoneUtils {
 
     public static PhoneAccountHandle makePstnPhoneAccountHandleWithPrefix(
             Phone phone, String prefix, boolean isEmergency, UserHandle userHandle) {
-// QTI_BEGIN: 2023-02-22: Telephony: IMS : Fix for phone process in guest mode
-        // To determine this as an emergency only, we are checking the simless case
-        // and updating the id based on that.
-
-        TelecomAccountRegistry telecomAccountRegistry =
-                TelecomAccountRegistry.getInstance(null);
-        List<SubscriptionInfo> subList = null;
-        if (telecomAccountRegistry != null) {
-            subList = telecomAccountRegistry.getActiveSubscriptionInfoList();
-        }
-// QTI_END: 2023-02-22: Telephony: IMS : Fix for phone process in guest mode
-// QTI_BEGIN: 2023-01-18: Telephony: IMS : Move RTT downgrade and upgrade logic completely to AOSP.
-
-        boolean isEmergencyOnlyAccount = subList != null && subList.size() == 0;
-        String id = (isEmergency || isEmergencyOnlyAccount) ? EMERGENCY_ACCOUNT_HANDLE_ID : prefix +
-// QTI_END: 2023-01-18: Telephony: IMS : Move RTT downgrade and upgrade logic completely to AOSP.
-                String.valueOf((phone != null) ? phone.getSubId() : null);
+        // TODO: Should use some sort of special hidden flag to decorate this account as
+        // an emergency-only account
+        String id = isEmergency ? EMERGENCY_ACCOUNT_HANDLE_ID : prefix +
+                String.valueOf(phone.getSubId());
         return makePstnPhoneAccountHandleWithId(id, userHandle);
     }
 
@@ -687,13 +614,6 @@ public class PhoneUtils {
         return null;
     }
 
-// QTI_BEGIN: 2018-06-13: Telephony: MSIM: Emergency account handle support
-    public static boolean isValidPhoneAccountHandle(PhoneAccountHandle phoneAccountHandle) {
-        return phoneAccountHandle != null && !TextUtils.isEmpty(phoneAccountHandle.getId())
-                && !phoneAccountHandle.getId().equals("null");
-    }
-
-// QTI_END: 2018-06-13: Telephony: MSIM: Emergency account handle support
     /**
      * Determine if a given phone account corresponds to an active SIM
      *
@@ -741,6 +661,10 @@ public class PhoneUtils {
      */
     static final void registerIccStatus(Handler handler, int event, int phoneId) {
         Phone[] phones = PhoneFactory.getPhones();
+        if (phoneId < 0 || phoneId >= phones.length) {
+            Log.w(LOG_TAG, "registerIccStatus: invalid phoneId " + phoneId);
+            return;
+        }
         IccCard sim = phones[phoneId].getIccCard();
         if (sim != null) {
             if (VDBG) {
@@ -755,6 +679,10 @@ public class PhoneUtils {
      */
     static final void unregisterIccStatus(Handler handler, int phoneId) {
         Phone[] phones = PhoneFactory.getPhones();
+        if (phoneId < 0 || phoneId >= phones.length) {
+            Log.w(LOG_TAG, "unregisterIccStatus: invalid phoneId " + phoneId);
+            return;
+        }
         IccCard sim = phones[phoneId].getIccCard();
         if (sim != null) {
             if (VDBG) {
@@ -775,68 +703,26 @@ public class PhoneUtils {
         }
     }
 
-// QTI_BEGIN: 2018-03-07: Telephony: Emergency Number Implementation for SS & DS
-    private static IExtTelephony getIExtTelephony() {
-// QTI_END: 2018-03-07: Telephony: Emergency Number Implementation for SS & DS
-// QTI_BEGIN: 2020-03-18: Telephony: SEPolicy: Update telephony SELinux policies to avoid name collision.
-        return IExtTelephony.Stub.asInterface(ServiceManager.getService("qti.radio.extphone"));
-// QTI_END: 2020-03-18: Telephony: SEPolicy: Update telephony SELinux policies to avoid name collision.
-// QTI_BEGIN: 2018-03-07: Telephony: Emergency Number Implementation for SS & DS
-    }
-
-    public static int getPhoneIdForECall() {
-        int phoneId = 0;
-        try {
-            phoneId = getIExtTelephony().getPhoneIdForECall();
-        } catch (RemoteException ex) {
-            Log.e("TelephonyConnectionService", "Exceptions : " + ex);
-        } catch (NullPointerException ex) {
-            Log.e("TelephonyConnectionService", "Exception : " + ex);
+    /**
+     * Checks whether a password is required for Call Barring operations based on carrier config.
+     *
+     * @param subId The subscription ID.
+     * @return true if password is required, false otherwise.
+     */
+    static boolean requiresPasswordForCallBarring(int subId) {
+        if (!Flags.allowSkipPasswordValidationForCallBarring()) return true;
+        CarrierConfigManager configManager = PhoneGlobals.getInstance()
+                .getSystemService(CarrierConfigManager.class);
+        PersistableBundle carrierConfig = null;
+        if (configManager != null) {
+            carrierConfig = configManager.getConfigForSubId(subId,
+                    CarrierConfigManager.KEY_CALL_BARRING_REQUIRES_PASSWORD_BOOL);
         }
-        return phoneId;
+        boolean requiresPassword = carrierConfig == null || carrierConfig.getBoolean(
+                CarrierConfigManager.KEY_CALL_BARRING_REQUIRES_PASSWORD_BOOL, true);
+
+        Log.d(LOG_TAG, "requires Password For Call Barring: " + requiresPassword);
+
+        return requiresPassword;
     }
-// QTI_END: 2018-03-07: Telephony: Emergency Number Implementation for SS & DS
-// QTI_BEGIN: 2018-06-13: Telephony: MSIM: Emergency account handle support
-
-    public static int getPrimaryStackPhoneId() {
-        String modemUuId = null;
-        int primayStackPhoneId = SubscriptionManager.INVALID_PHONE_INDEX;
-
-        for (Phone phone : PhoneFactory.getPhones()) {
-            if (phone == null) continue;
-
-            Log.d(LOG_TAG, "Logical Modem id: " + phone.getModemUuId()
-                    + " phoneId: " + phone.getPhoneId());
-            modemUuId = phone.getModemUuId();
-            if ((modemUuId == null) || (modemUuId.length() <= 0) ||
-                    modemUuId.isEmpty()) {
-                continue;
-            }
-            // Select the phone id based on modemUuid
-            // if modemUuid is 0 for any phone instance, primary stack is mapped
-            // to it so return the phone id as the primary stack phone id.
-// QTI_END: 2018-06-13: Telephony: MSIM: Emergency account handle support
-            int modemUuIdValue = PRIMARY_STACK_MODEM_ID;
-            try {
-                modemUuIdValue = Integer.parseInt(modemUuId);
-            } catch (NumberFormatException e) {
-                Log.w(LOG_TAG, "modemUuId is not an integer: " + modemUuId);
-            }
-            if (modemUuIdValue == PRIMARY_STACK_MODEM_ID) {
-// QTI_BEGIN: 2018-06-13: Telephony: MSIM: Emergency account handle support
-                primayStackPhoneId = phone.getPhoneId();
-                Log.d(LOG_TAG, "Primay Stack phone id: " + primayStackPhoneId + " selected");
-                break;
-            }
-        }
-
-        // If phone id is invalid return default phone id
-        if (primayStackPhoneId == SubscriptionManager.INVALID_PHONE_INDEX) {
-            Log.d(LOG_TAG, "Returning default phone id");
-            primayStackPhoneId = 0;
-        }
-
-        return primayStackPhoneId;
-    }
-// QTI_END: 2018-06-13: Telephony: MSIM: Emergency account handle support
 }

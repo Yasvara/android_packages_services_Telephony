@@ -14,14 +14,6 @@
  * limitations under the License.
  */
 
-// QTI_BEGIN: 2025-03-12: Telephony: Remove CDMA call settings
-/*
- * Changes from Qualcomm Innovation Center, Inc. are provided under the following license:
- * Copyright (c) 2025 Qualcomm Innovation Center, Inc. All rights reserved.
- * SPDX-License-Identifier: BSD-3-Clause-Clear
- */
-
-// QTI_END: 2025-03-12: Telephony: Remove CDMA call settings
 package com.android.phone;
 
 import android.app.ActionBar;
@@ -37,9 +29,6 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.NameNotFoundException;
 import android.content.pm.ResolveInfo;
-// QTI_BEGIN: 2018-03-13: Telephony: Ims: Enable ImsSettings
-import android.content.pm.ApplicationInfo;
-// QTI_END: 2018-03-13: Telephony: Ims: Enable ImsSettings
 import android.content.res.Resources;
 import android.os.Bundle;
 import android.os.Handler;
@@ -78,10 +67,6 @@ import com.android.phone.settings.fdn.FdnSetting;
 
 import java.util.List;
 
-// QTI_BEGIN: 2018-03-13: Telephony: Ims: Enable ImsSettings
-import org.codeaurora.ims.QtiCallConstants;
-
-// QTI_END: 2018-03-13: Telephony: Ims: Enable ImsSettings
 /**
  * Top level "Call settings" UI; see res/xml/call_feature_setting.xml
  *
@@ -113,19 +98,12 @@ public class CallFeaturesSetting extends PreferenceActivity
     private static final String BUTTON_RETRY_KEY       = "button_auto_retry_key";
     private static final String BUTTON_GSM_UMTS_OPTIONS = "button_gsm_more_expand_key";
     private static final String BUTTON_CDMA_OPTIONS = "button_cdma_more_expand_key";
-// QTI_BEGIN: 2019-04-27: Telephony: FR54939: Common call setting for specific operator
-    //Hides radio technology, e.g. CDMA or GSM, details from the settings text.
-    //For example uses "Call Settings", instead of "Gsm Call Settings".
-    //PhoneType is used to display the correct settings when user clicks on the button.
-    private static final String BUTTON_COMMON_OPTIONS = "button_common_more_expand_key";
-// QTI_END: 2019-04-27: Telephony: FR54939: Common call setting for specific operator
 
     private static final String PHONE_ACCOUNT_SETTINGS_KEY =
             "phone_account_settings_preference_screen";
 
     private static final String ENABLE_VIDEO_CALLING_KEY = "button_enable_video_calling";
     private static final String BUTTON_VP_KEY = "button_voice_privacy_key";
-
     private static final String BUTTON_VIBRATING_KEY =
             "button_vibrating_for_outgoing_call_accepted_key";
     private static final String BUTTON_PLAYING_TONE_KEY =
@@ -142,10 +120,9 @@ public class CallFeaturesSetting extends PreferenceActivity
     private SwitchPreference mEnableVideoCalling;
     private Preference mButtonWifiCalling;
     private boolean mDisallowedConfig = false;
+    private SwitchPreference mButtonVibratingForMoCallAccepted;
     private SwitchPreference mButtonPlayingToneForMoCallAccepted;
     private int mCallConnectedIndicator = TelecomManager.CALL_CONNECTED_INDICATOR_NONE;
-
-    private SwitchPreference mButtonVibratingForMoCallAccepted;
 
     /*
      * Click Listeners, handle click based on objects attached to UI.
@@ -208,7 +185,6 @@ public class CallFeaturesSetting extends PreferenceActivity
                     ? mCallConnectedIndicator | TelecomManager.CALL_CONNECTED_INDICATOR_VIBRATION
                     : mCallConnectedIndicator & ~TelecomManager.CALL_CONNECTED_INDICATOR_VIBRATION;
             mTelecomManager.setCallConnectedIndicatorPreference(mCallConnectedIndicator);
-
             return true;
         } else if (preference == mButtonPlayingToneForMoCallAccepted) {
             mCallConnectedIndicator = mButtonPlayingToneForMoCallAccepted.isChecked()
@@ -265,9 +241,7 @@ public class CallFeaturesSetting extends PreferenceActivity
 
         if (preference == mEnableVideoCalling) {
             if (mImsMgr.isEnhanced4gLteModeSettingEnabledByUser()) {
-// QTI_BEGIN: 2018-03-08: Telephony: IMS: Support Video calling setting per subscription
                 mImsMgr.setVtSetting((boolean) objValue);
-// QTI_END: 2018-03-08: Telephony: IMS: Support Video calling setting per subscription
             } else {
                 AlertDialog.Builder builder = FrameworksUtils.makeAlertDialogBuilder(this);
                 DialogInterface.OnClickListener networkSettingsClickListener =
@@ -478,23 +452,13 @@ public class CallFeaturesSetting extends PreferenceActivity
             mButtonAutoRetry = null;
         }
 
-// QTI_BEGIN: 2019-04-27: Telephony: FR54939: Common call setting for specific operator
-        Preference commonOptions = prefSet.findPreference(BUTTON_COMMON_OPTIONS);
-// QTI_END: 2019-04-27: Telephony: FR54939: Common call setting for specific operator
         Preference cdmaOptions = prefSet.findPreference(BUTTON_CDMA_OPTIONS);
         Preference gsmOptions = prefSet.findPreference(BUTTON_GSM_UMTS_OPTIONS);
         Preference fdnButton = prefSet.findPreference(BUTTON_FDN_KEY);
         fdnButton.setIntent(mSubscriptionInfoHelper.getIntent(FdnSetting.class));
-// QTI_BEGIN: 2025-03-12: Telephony: Remove CDMA call settings
-
-        if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY_CDMA)) {
-            prefSet.removePreference(cdmaOptions);
-        }
-
-// QTI_END: 2025-03-12: Telephony: Remove CDMA call settings
+        // Remove GSM options and repopulate the preferences in this Activity if phone type is
+        // GSM.
         prefSet.removePreference(gsmOptions);
-        prefSet.removePreference(commonOptions);
-
 
         int phoneType = mPhone.getPhoneType();
         if (carrierConfig.getBoolean(
@@ -547,7 +511,6 @@ public class CallFeaturesSetting extends PreferenceActivity
                 .createForSubscriptionId(mPhone.getSubId());
         PersistableBundle carrierConfig =
                 PhoneGlobals.getInstance().getCarrierConfigForSubId(mPhone.getSubId());
-
         boolean useWfcHomeModeForRoaming = carrierConfig.getBoolean(
                     CarrierConfigManager.KEY_USE_WFC_HOME_NETWORK_MODE_IN_ROAMING_NETWORK_BOOL,
                     false);
@@ -559,9 +522,7 @@ public class CallFeaturesSetting extends PreferenceActivity
                 || isDataEnabled) && !mDisallowedConfig) {
             boolean currentValue =
                     mImsMgr.isEnhanced4gLteModeSettingEnabledByUser()
-// QTI_BEGIN: 2018-03-08: Telephony: IMS: Support Video calling setting per subscription
                     ? mImsMgr.isVtEnabledByUser() : false;
-// QTI_END: 2018-03-08: Telephony: IMS: Support Video calling setting per subscription
             mEnableVideoCalling.setChecked(currentValue);
             mEnableVideoCalling.setOnPreferenceChangeListener(this);
             prefSet.addPreference(mEnableVideoCalling);
@@ -596,9 +557,7 @@ public class CallFeaturesSetting extends PreferenceActivity
 
             int resId = com.android.internal.R.string.wifi_calling_off_summary;
             if (mImsMgr.isWfcEnabledByUser()) {
-// QTI_BEGIN: 2018-03-08: Telephony: IMS: Support Video calling setting per subscription
-                boolean isRoaming = telephonyManager.isNetworkRoaming(mPhone.getSubId());
-// QTI_END: 2018-03-08: Telephony: IMS: Support Video calling setting per subscription
+                boolean isRoaming = telephonyManager.isNetworkRoaming();
                 // Also check carrier config for roaming mode
                 int wfcMode = mImsMgr.getWfcMode(isRoaming && !useWfcHomeModeForRoaming);
                 switch (wfcMode) {
@@ -611,11 +570,6 @@ public class CallFeaturesSetting extends PreferenceActivity
                     case ImsConfig.WfcModeFeatureValueConstants.WIFI_PREFERRED:
                         resId = com.android.internal.R.string.wfc_mode_wifi_preferred_summary;
                         break;
-// QTI_BEGIN: 2019-12-15: Telephony: Ims: Add suppport for "Ims Preferred" WFC Preference
-                    case ImsConfig.WfcModeFeatureValueConstants.IMS_PREFERRED:
-                        resId = com.android.internal.R.string.wfc_mode_ims_preferred_summary;
-                        break;
-// QTI_END: 2019-12-15: Telephony: Ims: Add suppport for "Ims Preferred" WFC Preference
                     default:
                         if (DBG) log("Unexpected WFC mode value: " + wfcMode);
                 }
@@ -721,5 +675,4 @@ public class CallFeaturesSetting extends PreferenceActivity
             return getResources();
         }
     }
-
 }

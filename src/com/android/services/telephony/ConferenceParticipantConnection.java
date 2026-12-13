@@ -100,9 +100,6 @@ public class ConferenceParticipantConnection extends Connection {
         mEndpoint = participant.getEndpoint();
 
         setCapabilitiesAndProperties(isRemotelyHosted);
-// QTI_BEGIN: 2018-10-24: Telephony: Create ConferenceParticipantConnection with actual participant state
-        updateState(participant.getState());
-// QTI_END: 2018-10-24: Telephony: Create ConferenceParticipantConnection with actual participant state
     }
 
     /**
@@ -213,13 +210,7 @@ public class ConferenceParticipantConnection extends Connection {
         // The SubscriptionInfo reports ISO country codes in lower case.  Convert to upper case,
         // since ultimately we use this ISO when formatting the CEP phone number, and the phone
         // number formatting library expects uppercase ISO country codes.
-// QTI_BEGIN: 2019-06-10: Telephony: IMS: Fix NullPointerException after conference call got active
-        final String country = subInfo.getCountryIso();
-        if (country == null) {
-            return null;
-        }
-// QTI_END: 2019-06-10: Telephony: IMS: Fix NullPointerException after conference call got active
-        return country.toUpperCase(Locale.ROOT);
+        return subInfo.getCountryIso().toUpperCase(Locale.ROOT);
     }
 
     /**

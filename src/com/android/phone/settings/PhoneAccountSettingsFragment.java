@@ -9,10 +9,6 @@ import android.content.pm.ResolveInfo;
 import android.graphics.drawable.Icon;
 import android.os.Binder;
 import android.os.Bundle;
-// QTI_BEGIN: 2018-03-13: Telephony: XDivert changes for MSIM
-import android.os.RemoteException;
-import android.os.ServiceManager;
-// QTI_END: 2018-03-13: Telephony: XDivert changes for MSIM
 import android.os.UserHandle;
 import android.os.UserManager;
 import android.preference.Preference;
@@ -35,10 +31,6 @@ import com.android.phone.PhoneUtils;
 import com.android.phone.R;
 import com.android.phone.SubscriptionInfoHelper;
 
-// QTI_BEGIN: 2021-02-10: Telephony: Move IExtTelephony to IExtPhone
-import android.content.pm.PackageManager.NameNotFoundException;
-// QTI_END: 2021-02-10: Telephony: Move IExtTelephony to IExtPhone
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -57,10 +49,6 @@ public class PhoneAccountSettingsFragment extends PreferenceFragment
 
     private static final String ALL_CALLING_ACCOUNTS_KEY = "phone_accounts_all_calling_accounts";
 
-// QTI_BEGIN: 2018-03-13: Telephony: XDivert changes for MSIM
-    private static final String BUTTON_SMART_DIVERT_KEY = "button_smart_divert";
-
-// QTI_END: 2018-03-13: Telephony: XDivert changes for MSIM
     private static final String MAKE_AND_RECEIVE_CALLS_CATEGORY_KEY =
             "make_and_receive_calls_settings_category_key";
     private static final String DEFAULT_OUTGOING_ACCOUNT_KEY = "default_outgoing_account";
@@ -93,10 +81,6 @@ public class PhoneAccountSettingsFragment extends PreferenceFragment
     private static final String ENABLE_ACCOUNT_PREFERENCE_ACTIVITY =
             "com.android.server.telecomui.settings.EnableAccountPreferenceActivity";
 
-// QTI_BEGIN: 2018-03-13: Telephony: XDivert changes for MSIM
-    private boolean isXdivertAvailable = false;
-
-// QTI_END: 2018-03-13: Telephony: XDivert changes for MSIM
     private TelecomManager mTelecomManager;
     private TelephonyManager mTelephonyManager;
     private SubscriptionManager mSubscriptionManager;
@@ -106,9 +90,6 @@ public class PhoneAccountSettingsFragment extends PreferenceFragment
 
     private AccountSelectionPreference mDefaultOutgoingAccount;
     private Preference mAllCallingAccounts;
-// QTI_BEGIN: 2019-04-04: Telephony: Fix to show Xdivert option in CallSettings.
-    private Preference mSmartDivertPref;
-// QTI_END: 2019-04-04: Telephony: Fix to show Xdivert option in CallSettings.
 
     private PreferenceCategory mMakeAndReceiveCallsCategory;
     private SwitchPreference mButtonVibratingForMoCallAccepted;
@@ -135,23 +116,6 @@ public class PhoneAccountSettingsFragment extends PreferenceFragment
         mTelecomManager = getActivity().getSystemService(TelecomManager.class);
         mTelephonyManager = TelephonyManager.from(getActivity());
         mSubscriptionManager = SubscriptionManager.from(getActivity());
-
-// QTI_BEGIN: 2021-02-10: Telephony: Move IExtTelephony to IExtPhone
-        // check whether the target handler exist in system
-        PackageManager pm = getActivity().getPackageManager();
-// QTI_END: 2021-02-10: Telephony: Move IExtTelephony to IExtPhone
-// QTI_BEGIN: 2018-03-13: Telephony: XDivert changes for MSIM
-        try {
-// QTI_END: 2018-03-13: Telephony: XDivert changes for MSIM
-// QTI_BEGIN: 2021-02-10: Telephony: Move IExtTelephony to IExtPhone
-            pm.getPackageInfo("com.qti.xdivert", 0);
-            isXdivertAvailable = true;
-        } catch (NameNotFoundException e) {
-            Log.w(LOG_TAG, " com.qti.xdivert Vendor apk not available for ");
-// QTI_END: 2021-02-10: Telephony: Move IExtTelephony to IExtPhone
-// QTI_BEGIN: 2018-03-13: Telephony: XDivert changes for MSIM
-        }
-// QTI_END: 2018-03-13: Telephony: XDivert changes for MSIM
         if (Flags.workProfileApiSplit()) {
             mSubscriptionManager = mSubscriptionManager.createForAllUserProfiles();
         }
@@ -206,9 +170,6 @@ public class PhoneAccountSettingsFragment extends PreferenceFragment
                     ENABLE_ACCOUNT_PREFERENCE_ACTIVITY));
             mAllCallingAccounts.setIntent(intent);
         }
-// QTI_BEGIN: 2019-04-04: Telephony: Fix to show Xdivert option in CallSettings.
-        mSmartDivertPref = getPreferenceScreen().findPreference(BUTTON_SMART_DIVERT_KEY);
-// QTI_END: 2019-04-04: Telephony: Fix to show Xdivert option in CallSettings.
 
         mMakeAndReceiveCallsCategory = (PreferenceCategory) getPreferenceScreen().findPreference(
                 MAKE_AND_RECEIVE_CALLS_CATEGORY_KEY);
@@ -466,22 +427,7 @@ public class PhoneAccountSettingsFragment extends PreferenceFragment
                 mAccountList.addPreference(mAllCallingAccounts);
             } else {
                 mAccountList.removePreference(mAllCallingAccounts);
-// QTI_BEGIN: 2020-08-18: Telephony: Fix the "make call with" option shows in SS mode
-                mMakeAndReceiveCallsCategory.removePreference(mDefaultOutgoingAccount);
-// QTI_END: 2020-08-18: Telephony: Fix the "make call with" option shows in SS mode
-// QTI_BEGIN: 2022-04-06: Telephony: Fix for duplicate Vibrating button in single sim
-                mMakeAndReceiveCallsCategoryPresent = false;
-// QTI_END: 2022-04-06: Telephony: Fix for duplicate Vibrating button in single sim
             }
-// QTI_BEGIN: 2021-05-11: Telephony: Fix missing XDivert option in PhoneAccountSettings.
-
-            if (isXdivertAvailable) {
-                if (mSmartDivertPref != null) {
-                    Log.d(LOG_TAG, "Add smart divert preference");
-                    mAccountList.addPreference(mSmartDivertPref);
-                }
-            }
-// QTI_END: 2021-05-11: Telephony: Fix missing XDivert option in PhoneAccountSettings.
         }
     }
 
@@ -636,18 +582,14 @@ public class PhoneAccountSettingsFragment extends PreferenceFragment
                     getPreferenceScreen().findPreference(SMART_FORWARDING_CONFIGURATION_PREF_KEY));
         }
 
-// QTI_BEGIN: 2022-04-06: Telephony: Fix for duplicate Vibrating button in single sim
         if (mButtonVibratingForMoCallAccepted != null) {
-// QTI_END: 2022-04-06: Telephony: Fix for duplicate Vibrating button in single sim
             if (mTelephonyManager.isMultiSimEnabled() && getResources().getBoolean(
                     R.bool.show_call_connected_indicator_preference)) {
                 mButtonVibratingForMoCallAccepted.setChecked((mCallConnectedIndicator
                         & TelecomManager.CALL_CONNECTED_INDICATOR_VIBRATION) > 0);
                 mButtonVibratingForMoCallAccepted.setOnPreferenceClickListener(this);
-// QTI_BEGIN: 2022-04-06: Telephony: Fix for duplicate Vibrating button in single sim
                 mMakeAndReceiveCallsCategoryPresent = true;
             } else {
-// QTI_END: 2022-04-06: Telephony: Fix for duplicate Vibrating button in single sim
                 mMakeAndReceiveCallsCategory.removePreference(
                         mButtonVibratingForMoCallAccepted);
             }
@@ -663,9 +605,7 @@ public class PhoneAccountSettingsFragment extends PreferenceFragment
             } else {
                 mMakeAndReceiveCallsCategory.removePreference(
                         mButtonPlayingToneForMoCallAccepted);
-// QTI_BEGIN: 2022-04-06: Telephony: Fix for duplicate Vibrating button in single sim
             }
-// QTI_END: 2022-04-06: Telephony: Fix for duplicate Vibrating button in single sim
         }
 
         if (!mMakeAndReceiveCallsCategoryPresent) {

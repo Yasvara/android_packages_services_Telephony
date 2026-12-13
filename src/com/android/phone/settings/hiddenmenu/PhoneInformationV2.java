@@ -13,12 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
-/*
- * Changes from Qualcomm Technologies, Inc. are provided under the following license:
- * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
- * SPDX-License-Identifier: BSD-3-Clause-Clear
- */
 package com.android.phone.settings.hiddenmenu;
 
 import android.app.FragmentTransaction;
@@ -27,12 +21,15 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.PorterDuff;
 import android.os.Bundle;
 import android.telephony.CarrierConfigManager;
 import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyManager;
 import android.util.Log;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -46,7 +43,6 @@ import androidx.lifecycle.ViewModelProvider;
 
 import com.android.internal.telephony.Phone;
 import com.android.internal.telephony.PhoneFactory;
-import com.android.phone.settings.SettingsConstants;
 import com.android.phone.R;
 
 import java.util.ArrayList;
@@ -59,12 +55,18 @@ public class PhoneInformationV2 extends AppCompatActivity
     private static final String SHARED_PREFERENCES = "PhoneInfoV2Prefs";
     private static final String KEY_LAST_SELECTED_TAB = "last_selected_nav_item_id";
     private static final int DEFAULT_PHONE_ID = 0;
+    private static final int MENU_ITEM_VIEW_ADN = 1;
+    private static final int MENU_ITEM_VIEW_FDN = 2;
+    private static final int MENU_ITEM_VIEW_SDN = 3;
+    private static final int MENU_ITEM_GET_IMS_STATUS = 4;
+    private static final int MENU_ITEM_TOGGLE_DATA = 5;
     private int phoneId;
     private SharedPreferences prefs;
     private LinearLayout itemOneContainer, itemTwoContainer, itemThreeContainer, itemFourContainer;
     private List<LinearLayout> navItemContainers = new ArrayList<>();
     private int currentlySelectedItem = -1;
     private BroadcastReceiver mCarrierConfigReceiver;
+    private TelephonyManager mTelephonyManager;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -74,9 +76,10 @@ public class PhoneInformationV2 extends AppCompatActivity
             return;
         }
         setContentView(R.layout.phone_information_v2);
-        SettingsConstants.setupEdgeToEdge(this);
         mViewModel = new ViewModelProvider(this).get(PhoneInfoSharedViewModel.class);
         phoneId = DEFAULT_PHONE_ID;
+        mTelephonyManager = getSystemService(TelephonyManager.class)
+                .createForSubscriptionId(SubscriptionManager.getSubscriptionId(phoneId));
         itemOneContainer = findViewById(R.id.nav_item_one_container);
         itemTwoContainer = findViewById(R.id.nav_item_two_container);
         itemThreeContainer = findViewById(R.id.nav_item_three_container);
@@ -114,6 +117,52 @@ public class PhoneInformationV2 extends AppCompatActivity
             registerReceiver(mCarrierConfigReceiver, filter, Context.RECEIVER_EXPORTED);
         }
     }
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        menu.add(1, MENU_ITEM_VIEW_ADN, 0, R.string.radioInfo_menu_viewADN)
+                .setOnMenuItemClickListener(PhoneInformationUtil.createViewAdnListener(this));
+        menu.add(1, MENU_ITEM_VIEW_FDN, 0, R.string.radioInfo_menu_viewFDN)
+                .setOnMenuItemClickListener(PhoneInformationUtil.createViewFdnListener(this));
+        menu.add(1, MENU_ITEM_VIEW_SDN, 0, R.string.radioInfo_menu_viewSDN)
+                .setOnMenuItemClickListener(PhoneInformationUtil.createViewSdnListener(this));
+
+        if (isImsSupportedOnDevice()) {
+            menu.add(1, MENU_ITEM_GET_IMS_STATUS, 0, R.string.radioInfo_menu_getIMS)
+                    .setOnMenuItemClickListener(mGetImsStatus);
+        }
+        menu.add(1, MENU_ITEM_TOGGLE_DATA, 0, R.string.radio_info_data_connection_disable)
+                .setOnMenuItemClickListener(mToggleData);
+        return true;
+    }
+
+    @Override
+    public boolean onPrepareOptionsMenu(Menu menu) {
+        MenuItem item = menu.findItem(MENU_ITEM_TOGGLE_DATA);
+        PhoneInformationUtil.updateToggleDataMenuItem(item, mTelephonyManager);
+        return true;
+    }
+
+    private boolean isImsSupportedOnDevice() {
+        return getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY_IMS);
+    }
+
+    private MenuItem.OnMenuItemClickListener mGetImsStatus =
+            new MenuItem.OnMenuItemClickListener() {
+                public boolean onMenuItemClick(MenuItem item) {
+                    int subId = SubscriptionManager.getSubscriptionId(phoneId);
+                    PhoneInformationUtil.showImsStatusDialog(PhoneInformationV2.this, subId, TAG);
+                    return true;
+                }
+            };
+
+    private MenuItem.OnMenuItemClickListener mToggleData =
+            new MenuItem.OnMenuItemClickListener() {
+                public boolean onMenuItemClick(MenuItem item) {
+                    PhoneInformationUtil.toggleData(mTelephonyManager);
+                    return true;
+                }
+            };
 
     @Override
     public void onClick(View v) {
@@ -166,7 +215,7 @@ public class PhoneInformationV2 extends AppCompatActivity
         if (selectedItemId == R.id.nav_item_one_container) {
             selectedFragment = new PhoneInformationV2FragmentDeviceDetails();
         } else if (selectedItemId == R.id.nav_item_two_container) {
-            selectedFragment = new QtiPhoneInformationV2FragmentDataNetwork();
+            selectedFragment = new PhoneInformationV2FragmentDataNetwork();
         } else if (selectedItemId == R.id.nav_item_three_container) {
             selectedFragment = new PhoneInformationV2FragmentSatellite();
         } else if (selectedItemId == R.id.nav_item_four_container) {
@@ -252,6 +301,9 @@ public class PhoneInformationV2 extends AppCompatActivity
     @Override
     public void setPhoneId(int phoneId) {
         this.phoneId = phoneId;
+        mTelephonyManager = getSystemService(TelephonyManager.class)
+                .createForSubscriptionId(SubscriptionManager.getSubscriptionId(phoneId));
         notifyOtherFragments(phoneId);
+        invalidateOptionsMenu();
     }
 }

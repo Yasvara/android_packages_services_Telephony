@@ -12,10 +12,6 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
- *
- * Changes from Qualcomm Technologies, Inc. are provided under the following license:
- * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
- * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
 package com.android.services.telephony;
@@ -52,10 +48,6 @@ import android.telecom.VideoProfile;
 import android.telephony.CarrierConfigManager;
 import android.telephony.DisconnectCause;
 import android.telephony.PhoneNumberUtils;
-// QTI_BEGIN: 2018-03-09: Telephony: Fix for Wi-Fi Call to show Sub Information
-import android.telephony.SubscriptionInfo;
-import android.telephony.SubscriptionManager;
-// QTI_END: 2018-03-09: Telephony: Fix for Wi-Fi Call to show Sub Information
 import android.telephony.ServiceState;
 import android.telephony.ServiceState.RilRadioTechnology;
 import android.telephony.SubscriptionManager;
@@ -67,17 +59,16 @@ import android.telephony.ims.ImsStreamMediaProfile;
 import android.telephony.ims.RtpHeaderExtension;
 import android.telephony.ims.RtpHeaderExtensionType;
 import android.telephony.ims.feature.MmTelFeature;
+import android.text.BidiFormatter;
 import android.text.TextUtils;
 import android.util.ArraySet;
 import android.util.Pair;
-// QTI_BEGIN: 2018-03-21: Telephony: IMS: Add toast to user when IMS fallback to CS
-import android.widget.Toast;
-// QTI_END: 2018-03-21: Telephony: IMS: Add toast to user when IMS fallback to CS
 
 import com.android.ims.ImsCall;
 import com.android.ims.ImsException;
 import com.android.ims.internal.ConferenceParticipant;
 import com.android.internal.annotations.VisibleForTesting;
+import com.android.phone.Constants;
 import com.android.internal.os.SomeArgs;
 import com.android.internal.telephony.Call;
 import com.android.internal.telephony.CallFailCause;
@@ -108,16 +99,6 @@ import com.android.phone.callcomposer.CallComposerPictureManager;
 import com.android.phone.callcomposer.CallComposerPictureTransfer;
 import com.android.telephony.Rlog;
 
-// QTI_BEGIN: 2020-05-29: Telephony: IMS: Remove ORIENTATION mode extra key in IMS call after SRVCC
-import org.codeaurora.ims.QtiCallConstants;
-// QTI_END: 2020-05-29: Telephony: IMS: Remove ORIENTATION mode extra key in IMS call after SRVCC
-// QTI_BEGIN: 2021-11-08: Telephony: IMS: Remove audio quality extra in IMS call after SRVCC
-import org.codeaurora.ims.QtiCallExtras;
-// QTI_END: 2021-11-08: Telephony: IMS: Remove audio quality extra in IMS call after SRVCC
-// QTI_BEGIN: 2018-03-13: Telephony: IMS: Remove Ims PhoneID extra in case of SRVCC
-import org.codeaurora.ims.utils.QtiImsExtUtils;
-
-// QTI_END: 2018-03-13: Telephony: IMS: Remove Ims PhoneID extra in case of SRVCC
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -134,10 +115,7 @@ import java.util.stream.Collectors;
 /**
  * Base class for CDMA and GSM connections.
  */
-// QTI_BEGIN: 2018-02-22: Telephony: IMS-VT: Fix add call option missing issue after ending VT call.
-abstract class TelephonyConnection extends Connection implements Holdable,
-// QTI_END: 2018-02-22: Telephony: IMS-VT: Fix add call option missing issue after ending VT call.
-          Communicator.Callback, TelephonyConnectionService.ConnectionRemovedListener {
+abstract class TelephonyConnection extends Connection implements Holdable, Communicator.Callback {
     private static final String LOG_TAG = "TelephonyConnection";
 
     private static final int MSG_PRECISE_CALL_STATE_CHANGED = 1;
@@ -176,7 +154,7 @@ abstract class TelephonyConnection extends Connection implements Holdable,
     private static final int MSG_ON_RTT_INITIATED = 24;
     private static final int MSG_HOLD = 25;
     private static final int MSG_UNHOLD = 26;
-    private static final int MSG_CONNECTION_REMOVED = 27;
+    private static final int MSG_ON_RTT_TERMINATED = 27;
 
     private static final String JAPAN_COUNTRY_CODE_WITH_PLUS_SIGN = "+81";
     private static final String JAPAN_ISO_COUNTRY_CODE = "JP";
@@ -184,14 +162,6 @@ abstract class TelephonyConnection extends Connection implements Holdable,
     private List<Uri> mParticipants;
     private boolean mIsAdhocConferenceCall;
 
-// QTI_BEGIN: 2018-03-08: Telephony: IMS: Allow placeCall with uri number
-    private boolean mIsEmergencyNumber = false;
-
-// QTI_END: 2018-03-08: Telephony: IMS: Allow placeCall with uri number
-// QTI_BEGIN: 2018-03-21: Telephony: Display Supplementary Service Notification
-    private SuppServiceNotification mSsNotification = null;
-
-// QTI_END: 2018-03-21: Telephony: Display Supplementary Service Notification
     private final Handler mHandler = new Handler(Looper.getMainLooper()) {
         @Override
         public void handleMessage(Message msg) {
@@ -243,19 +213,8 @@ abstract class TelephonyConnection extends Connection implements Holdable,
                     Log.v(TelephonyConnection.this, "MSG_SUPP_SERVICE_NOTIFY on phoneId : "
                             + (phone != null ? Integer.toString(phone.getPhoneId())
                             : "null"));
-// QTI_BEGIN: 2018-03-21: Telephony: Display Supplementary Service Notification
-                    if (phone == null) {
-                        break;
-                    }
-// QTI_END: 2018-03-21: Telephony: Display Supplementary Service Notification
+                    SuppServiceNotification mSsNotification = null;
                     if (msg.obj != null && ((AsyncResult) msg.obj).result != null) {
-// QTI_BEGIN: 2018-03-21: Telephony: Display Supplementary Service Notification
-                        if (mOriginalConnection != null && ((SuppServiceNotification)((AsyncResult)
-                                msg.obj).result).history != null && !(mConnectionState ==
-                                Call.State.DIALING || mConnectionState == Call.State.ALERTING)) {
-                           return;
-                        }
-// QTI_END: 2018-03-21: Telephony: Display Supplementary Service Notification
                         mSsNotification =
                                 (SuppServiceNotification)((AsyncResult) msg.obj).result;
                         if (mOriginalConnection != null) {
@@ -349,13 +308,6 @@ abstract class TelephonyConnection extends Connection implements Holdable,
                 case MSG_DTMF_DONE:
                     Log.i(this, "MSG_DTMF_DONE");
                     break;
-// QTI_BEGIN: 2018-02-22: Telephony: IMS-VT: Fix add call option missing issue after ending VT call.
-                case MSG_CONNECTION_REMOVED:
-                    Log.d(this, "MSG_CONNECTION_REMOVED");
-                    // Some connection has disconnected. Re fresh disable add call property.
-                    refreshDisableAddCall();
-                    break;
-// QTI_END: 2018-02-22: Telephony: IMS-VT: Fix add call option missing issue after ending VT call.
 
                 case MSG_SET_CALL_RADIO_TECH:
                     int vrat = (int) msg.obj;
@@ -379,6 +331,7 @@ abstract class TelephonyConnection extends Connection implements Holdable,
                         updateConnectionProperties();
                         updateStatusHints();
                         refreshDisableAddCall();
+                        refreshAnsweringDropsFgCall();
                     }
                     break;
                 case MSG_ON_CONNECTION_EVENT:
@@ -399,6 +352,14 @@ abstract class TelephonyConnection extends Connection implements Holdable,
                     updateConnectionCapabilities();
                     sendRttInitiationSuccess();
                     break;
+                case MSG_ON_RTT_TERMINATED:
+                    if (mOriginalConnection != null) {
+                        updateConnectionProperties();
+                        refreshConferenceSupported();
+                    }
+                    updateConnectionCapabilities();
+                    sendRttSessionRemotelyTerminated();
+                    break;
                 case MSG_HOLD:
                     performHold();
                     break;
@@ -410,6 +371,11 @@ abstract class TelephonyConnection extends Connection implements Holdable,
     };
 
     private final Messenger mHandlerMessenger = new Messenger(mHandler);
+
+    @VisibleForTesting
+    public Handler getHandler() {
+        return mHandler;
+    }
 
     /**
      * The underlying telephony Connection has been redialed on a different domain (CS or IMS).
@@ -436,24 +402,6 @@ abstract class TelephonyConnection extends Connection implements Holdable,
                         + mOriginalConnection.toString()
                         + ", new original connection="
                         + connection.toString());
-                boolean isShowToast = false;
-                Phone phone = getPhone();
-                if (phone != null) {
-                    CarrierConfigManager cfgManager = (CarrierConfigManager) phone
-                            .getContext().getSystemService(Context
-                            .CARRIER_CONFIG_SERVICE);
-                    if (cfgManager != null) {
-                        isShowToast = cfgManager.getConfigForSubId(phone.getSubId())
-                                .getBoolean("config_show_srvcc_toast");
-                    }
-                }
-                if (isShowToast && !shouldTreatAsEmergencyCall()) {
-                    int srvccMessageRes = VideoProfile.isVideo(
-                            mOriginalConnection.getVideoState()) ?
-                            R.string.srvcc_video_message : R.string.srvcc_message;
-                    Toast.makeText(phone.getContext(),
-                            srvccMessageRes, Toast.LENGTH_LONG).show();
-                }
                 setOriginalConnection(connection);
                 mWasImsConnection = false;
                 if (mHangupDisconnectCause != DisconnectCause.NOT_VALID) {
@@ -488,6 +436,14 @@ abstract class TelephonyConnection extends Connection implements Holdable,
                 && ssn.code == SuppServiceNotification.CODE_1_CALL_FORWARDED) {
             sendTelephonyConnectionEvent(TelephonyManager.EVENT_CALL_FORWARDED, null);
         }
+        if (Flags.mapCsRemoteHoldEvents()
+                && ssn.notificationType == SuppServiceNotification.NOTIFICATION_TYPE_CODE_2) {
+            if (ssn.code == SuppServiceNotification.CODE_2_CALL_ON_HOLD) {
+                sendConnectionEvent(Connection.EVENT_CALL_REMOTELY_HELD, null);
+            } else if (ssn.code == SuppServiceNotification.CODE_2_CALL_RETRIEVED) {
+                sendConnectionEvent(Connection.EVENT_CALL_REMOTELY_UNHELD, null);
+            }
+        }
         sendSuppServiceNotificationEvent(ssn.notificationType, ssn.code);
     }
 
@@ -499,33 +455,16 @@ abstract class TelephonyConnection extends Connection implements Holdable,
      * @param code the {@link SuppServiceNotification#code}.
      */
     private void sendSuppServiceNotificationEvent(int type, int code) {
-// QTI_BEGIN: 2018-03-21: Telephony: Display Supplementary Service Notification
-       CharSequence notificationMessage = getSuppServiceMessage(type, code);
-       if (notificationMessage == null || notificationMessage.length() == 0) {
-           return;
-       }
-
-       if (TelephonyManager.getDefault().getPhoneCount() > 1) {
-           SubscriptionInfo sub = SubscriptionManager.from(getPhone().getContext())
-                   .getActiveSubscriptionInfoForSimSlotIndex(getPhone().getPhoneId());
-           if (sub != null && !TextUtils.isEmpty(sub.getDisplayName().toString())) {
-               notificationMessage = sub.getDisplayName().toString() + ":" + notificationMessage;
-           }
-        }
-
-// QTI_END: 2018-03-21: Telephony: Display Supplementary Service Notification
         Bundle extras = new Bundle();
         extras.putInt(TelephonyManager.EXTRA_NOTIFICATION_TYPE, type);
         extras.putInt(TelephonyManager.EXTRA_NOTIFICATION_CODE, code);
-// QTI_BEGIN: 2018-03-21: Telephony: Display Supplementary Service Notification
-        extras.putCharSequence(TelephonyManager.EXTRA_NOTIFICATION_MESSAGE, notificationMessage);
-// QTI_END: 2018-03-21: Telephony: Display Supplementary Service Notification
+        extras.putCharSequence(TelephonyManager.EXTRA_NOTIFICATION_MESSAGE,
+                getSuppServiceMessage(type, code));
         sendTelephonyConnectionEvent(TelephonyManager.EVENT_SUPPLEMENTARY_SERVICE_NOTIFICATION,
                 extras);
         // Persist the supplementary service notification state into Call Extras so that
         // late-binding InCallServices (e.g., Dialer) can retrieve the state upon initialization
-        // and update the UI correctly, even if the transient ConnectionEvent was missed.
-        // This follows the recommendation from Google (b/500880243).
+        // and update the UI correctly, even if the transient ConnectionEvent was missed:
         putTelephonyExtras(extras);
     }
 
@@ -880,10 +819,15 @@ abstract class TelephonyConnection extends Connection implements Holdable,
 
         @Override
         public void onRttTerminated() {
-            updateConnectionCapabilities();
-            updateConnectionProperties();
-            refreshConferenceSupported();
-            sendRttSessionRemotelyTerminated();
+            Log.i(TelephonyConnection.this, "onRttTerminated: callId=%s", getTelecomCallId());
+            if (Flags.rttTerminationAsync()) {
+                mHandler.obtainMessage(MSG_ON_RTT_TERMINATED).sendToTarget();
+            } else {
+                updateConnectionCapabilities();
+                updateConnectionProperties();
+                refreshConferenceSupported();
+                sendRttSessionRemotelyTerminated();
+            }
         }
 
         @Override
@@ -1061,6 +1005,44 @@ abstract class TelephonyConnection extends Connection implements Holdable,
      * after a call failure.
      */
     private boolean mIsDomainReselectionInProgress;
+
+    private int mTelecomTelemetryId = -1;
+
+    public void setTelecomTelemetryId(int telecomTelemetryId) {
+        mTelecomTelemetryId = telecomTelemetryId;
+        if (mOriginalConnection != null) {
+            mOriginalConnection.setTelecomTelemetryId(telecomTelemetryId);
+        }
+    }
+
+    /**
+     * @return The telecom telemetry ID associated with this connection, or -1 if unavailable.
+     */
+    public int getTelecomTelemetryId() {
+        if (mTelecomTelemetryId != -1) {
+            return mTelecomTelemetryId;
+        }
+
+      if (android.telecom.flags.Flags.callMetricsApi()) {
+            int id = getTelemetryId();
+            if (id != -1) {
+                mTelecomTelemetryId = id;
+                return mTelecomTelemetryId;
+            }
+        }
+
+        // Although getTelemetryId() already checks the extras, we need to do it here before flags
+        // are enabled.
+        Bundle extras = getExtras();
+        if (extras != null) {
+            int id = extras.getInt(Constants.EXTRA_TELEMETRY_ID, -1);
+            if (id != -1) {
+                mTelecomTelemetryId = id;
+                return mTelecomTelemetryId;
+            }
+        }
+        return -1;
+    }
 
     protected TelephonyConnection(com.android.internal.telephony.Connection originalConnection,
             String callId, int callDirection) {
@@ -1402,7 +1384,7 @@ abstract class TelephonyConnection extends Connection implements Holdable,
     public void performAnswer(int videoState) {
         Log.v(this, "performAnswer");
         if (isValidRingingCall() && getPhone() != null) {
-           boolean answeringDropsFgCalls =
+            boolean answeringDropsFgCalls =
                     getExtras().getBoolean(Connection.EXTRA_ANSWERING_DROPS_FG_CALL);
             try {
                 mTelephonyConnectionService.maybeDisconnectCallsOnOtherSubs(
@@ -1414,15 +1396,6 @@ abstract class TelephonyConnection extends Connection implements Holdable,
         }
     }
 
-// QTI_BEGIN: 2018-02-22: Telephony: IMS-VT: Fix add call option missing issue after ending VT call.
-    @Override
-    public void onConnectionRemoved(TelephonyConnection conn) {
-        if (conn != this) {
-            mHandler.obtainMessage(MSG_CONNECTION_REMOVED).sendToTarget();
-        }
-    }
-
-// QTI_END: 2018-02-22: Telephony: IMS-VT: Fix add call option missing issue after ending VT call.
     public void performHold() {
         Log.v(this, "performHold");
         // TODO: Can dialing calls be put on hold as well since they take up the
@@ -1445,13 +1418,41 @@ abstract class TelephonyConnection extends Connection implements Holdable,
                 // could "fake" hold by silencing the audio and microphone streams for this call
                 // instead of actually putting it on hold.
                 if (ringingCall.getState() != Call.State.WAITING) {
-                    // New behavior for IMS -- don't use the clunky switchHoldingAndActive logic.
                     if (phone.getPhoneType() == PhoneConstants.PHONE_TYPE_IMS) {
-                        ImsPhone imsPhone = (ImsPhone) phone;
-                        imsPhone.holdActiveCall();
-                        return;
+                        if (Flags.supportTargetedHoldActions()) {
+                            // New behavior for IMS -- use targeted hold to avoid race conditions.
+                            try {
+                                Log.d(LOG_TAG, "performHold calling hold for conn = "
+                                        + mOriginalConnection);
+                                phone.hold(mOriginalConnection);
+                                return;
+                            } catch (UnsupportedOperationException e) {
+                                Log.w(this, "performHold - falling back to legacy behavior since " +
+                                        "an UnsupportedOperationException was thrown");
+                                // Fallback to legacy behavior if targeted hold is not supported.
+                                if (phone.getPhoneType() == PhoneConstants.PHONE_TYPE_IMS) {
+                                    ImsPhone imsPhone = (ImsPhone) phone;
+                                    // Ensure we only hold if this connection's internal call is
+                                    // actually in the foreground.
+                                    if (mOriginalConnection.getCall() ==
+                                            imsPhone.getForegroundCall()) {
+                                        imsPhone.holdActiveCall();
+                                    } else {
+                                        Log.i(this, "performHold - skipping hold as this " +
+                                                "connection is not in the foreground");
+                                    }
+                                    return;
+                                }
+                                phone.switchHoldingAndActive();
+                            }
+                        } else {
+                            ImsPhone imsPhone = (ImsPhone) phone;
+                            imsPhone.holdActiveCall();
+                            return;
+                        }
+                    } else {
+                        phone.switchHoldingAndActive();
                     }
-                    phone.switchHoldingAndActive();
                 }
 
                 // TODO: Cdma calls are slightly different.
@@ -1475,12 +1476,43 @@ abstract class TelephonyConnection extends Connection implements Holdable,
     private void sendUnhold() {
         try {
             Phone phone = mOriginalConnection.getCall().getPhone();
-            // New behavior for IMS -- don't use the clunky switchHoldingAndActive logic.
             if (phone.getPhoneType() == PhoneConstants.PHONE_TYPE_IMS) {
-                ImsPhone imsPhone = (ImsPhone) phone;
-                imsPhone.unholdHeldCall();
-                return;
+                if (Flags.supportTargetedHoldActions()) {
+                    // New behavior for IMS -- use targeted unhold to avoid race conditions.
+                    com.android.internal.telephony.Connection unholdConn = mOriginalConnection;
+                    // If this is an auto-unhold triggered by a remote disconnect, we may be calling
+                    // sendUnhold on the disconnected connection. Target the BG call instead.
+                    if (mConnectionState == Call.State.DISCONNECTED) {
+                        Call bgCall = phone.getBackgroundCall();
+                        if (bgCall != null && !bgCall.isIdle()) {
+                            com.android.internal.telephony.Connection earliest =
+                                    bgCall.getEarliestConnection();
+                            if (earliest != null) {
+                                unholdConn = earliest;
+                            }
+                        }
+                    }
+                    try {
+                        Log.d(LOG_TAG, "sendUnhold calling unhold for conn = " + unholdConn);
+                        phone.unhold(unholdConn);
+                        return;
+                    } catch (UnsupportedOperationException e) {
+                        Log.w(this, "sendUnhold - falling back to legacy behavior since an " +
+                                "UnsupportedOperationException was thrown");
+                        // Fallback to legacy behavior if targeted unhold is not supported.
+                        if (phone.getPhoneType() == PhoneConstants.PHONE_TYPE_IMS) {
+                            ImsPhone imsPhone = (ImsPhone) phone;
+                            imsPhone.unholdHeldCall();
+                            return;
+                        }
+                    }
+                } else {
+                    ImsPhone imsPhone = (ImsPhone) phone;
+                    imsPhone.unholdHeldCall();
+                    return;
+                }
             }
+
             // Here's the deal--Telephony hold/unhold is weird because whenever there exists
             // more than one call, one of them must always be active. In other words, if you
             // have an active call and holding call, and you put the active call on hold, it
@@ -1592,9 +1624,7 @@ abstract class TelephonyConnection extends Connection implements Holdable,
         newCapabilities = changeBitmask(newCapabilities, CAPABILITY_SUPPORT_DEFLECT,
                 isImsConnection() && canDeflectImsCalls());
 
-// QTI_BEGIN: 2018-03-08: Telephony: IMS: Allow placeCall with uri number
         newCapabilities = applyAddParticipantCapabilities(newCapabilities);
-// QTI_END: 2018-03-08: Telephony: IMS: Allow placeCall with uri number
         newCapabilities = changeBitmask(newCapabilities, CAPABILITY_TRANSFER_CONSULTATIVE,
                 isImsConnection() && canConsultativeTransfer());
         newCapabilities = changeBitmask(newCapabilities, CAPABILITY_TRANSFER,
@@ -1684,6 +1714,12 @@ abstract class TelephonyConnection extends Connection implements Holdable,
                 setCallerDisplayName(name, namePresentation);
             }
 
+            TelephonyManager tm = (TelephonyManager) getPhone().getContext()
+                    .getSystemService(Context.TELEPHONY_SERVICE);
+            if (tm.isEmergencyNumber(mOriginalConnection.getAddress())) {
+                mTreatAsEmergencyCall = true;
+            }
+
             // Changing the address of the connection can change whether it is an emergency call or
             // not, which can impact whether it can be part of a conference.
             refreshConferenceSupported();
@@ -1747,13 +1783,12 @@ abstract class TelephonyConnection extends Connection implements Holdable,
         mOriginalConnectionExtras.clear();
         mOriginalConnection = originalConnection;
         mOriginalConnection.setTelecomCallId(getTelecomCallId());
-// QTI_BEGIN: 2018-03-21: Telephony: Display Supplementary Service Notification
-        if (getPhone() != null) {
-// QTI_END: 2018-03-21: Telephony: Display Supplementary Service Notification
-            registerForCallEvents(getPhone());
-// QTI_BEGIN: 2018-03-21: Telephony: Display Supplementary Service Notification
+        int telemetryId = getTelecomTelemetryId();
+        if (telemetryId != -1) {
+            mTelecomTelemetryId = telemetryId;
+            mOriginalConnection.setTelecomTelemetryId(telemetryId);
         }
-// QTI_END: 2018-03-21: Telephony: Display Supplementary Service Notification
+        registerForCallEvents(getPhone());
 
         mOriginalConnection.addPostDialListener(mPostDialListener);
         mOriginalConnection.addListener(mOriginalConnectionListener);
@@ -1786,60 +1821,18 @@ abstract class TelephonyConnection extends Connection implements Holdable,
         // Propagate VERSTAT for IMS calls.
         setCallerNumberVerificationStatus(mOriginalConnection.getNumberVerificationStatus());
 
-// QTI_BEGIN: 2018-03-13: Telephony: IMS: Remove Ims PhoneID extra in case of SRVCC
-        Bundle extrasToPut = new Bundle();
-        List<String> extrasToRemove = new ArrayList<>();
-
-// QTI_END: 2018-03-13: Telephony: IMS: Remove Ims PhoneID extra in case of SRVCC
         if (isImsConnection()) {
             mWasImsConnection = true;
-// QTI_BEGIN: 2018-03-13: Telephony: IMS: Remove Ims PhoneID extra in case of SRVCC
-        } else {
-            extrasToRemove.add(QtiImsExtUtils.QTI_IMS_PHONE_ID_EXTRA_KEY);
-// QTI_END: 2018-03-13: Telephony: IMS: Remove Ims PhoneID extra in case of SRVCC
-// QTI_BEGIN: 2020-02-21: Telephony: IMS: Remove TIR mode extra key in IMS call after SRVCC
-            extrasToRemove.add(QtiImsExtUtils.EXTRA_TIR_OVERWRITE_ALLOWED);
-// QTI_END: 2020-02-21: Telephony: IMS: Remove TIR mode extra key in IMS call after SRVCC
-// QTI_BEGIN: 2020-05-29: Telephony: IMS: Remove ORIENTATION mode extra key in IMS call after SRVCC
-            extrasToRemove.add(QtiCallConstants.ORIENTATION_MODE_EXTRA_KEY);
-// QTI_END: 2020-05-29: Telephony: IMS: Remove ORIENTATION mode extra key in IMS call after SRVCC
-// QTI_BEGIN: 2021-06-06: Telephony: IMS: Remove CRS info extras in IMS call after SRVCC
-            extrasToRemove.add(QtiCallConstants.EXTRA_IS_PREPARATORY);
-// QTI_END: 2021-06-06: Telephony: IMS: Remove CRS info extras in IMS call after SRVCC
-// QTI_BEGIN: 2023-02-07: Telephony: Remove the SRTP encryption info when SRVCC occur.
-            extrasToRemove.add(QtiCallConstants.EXTRAS_SRTP_ENCRYPTION_CATEGORY);
-// QTI_END: 2023-02-07: Telephony: Remove the SRTP encryption info when SRVCC occur.
-// QTI_BEGIN: 2021-11-08: Telephony: IMS: Remove audio quality extra in IMS call after SRVCC
-            extrasToRemove.add(QtiCallExtras.EXTRAS_CALL_AUDIO_QUALITY);
-// QTI_END: 2021-11-08: Telephony: IMS: Remove audio quality extra in IMS call after SRVCC
-// QTI_BEGIN: 2023-01-16: Telephony: IMS: Remove vos support extra in IMS call after SRVCC
-            extrasToRemove.add(QtiCallConstants.EXTRA_VIDEO_ONLINE_SERVICE_SUPPORTED);
-// QTI_END: 2023-01-16: Telephony: IMS: Remove vos support extra in IMS call after SRVCC
-// QTI_BEGIN: 2025-01-02: Telephony: IMS: Support glasses free 3d video
-            extrasToRemove.add(QtiCallConstants.GLASSES_FREE_3D_VIDEO_TYPE_EXTRA_KEY);
-// QTI_END: 2025-01-02: Telephony: IMS: Support glasses free 3d video
-// QTI_BEGIN: 2025-12-04: Telephony: IMS: Support to report Warning header in SIP message
-            extrasToRemove.add(QtiCallConstants.EXTRAS_CALL_PROGRESS_WFA_TYPE);
-            extrasToRemove.add(QtiCallConstants.EXTRAS_CALL_PROGRESS_REJECT_Q850_CODE);
-            extrasToRemove.add(QtiCallConstants.EXTRAS_CALL_PROGRESS_REJECT_Q850_TEXT);
-            extrasToRemove.add(QtiCallConstants.EXTRAS_CALL_PROGRESS_REJECT_SIP_CODE);
-            extrasToRemove.add(QtiCallConstants.EXTRAS_CALL_PROGRESS_REJECT_SIP_TEXT);
-            extrasToRemove.add(QtiCallConstants.EXTRAS_CALL_PROGRESS_WARNING_CODE);
-            extrasToRemove.add(QtiCallConstants.EXTRAS_CALL_PROGRESS_WARNING_TEXT);
-// QTI_END: 2025-12-04: Telephony: IMS: Support to report Warning header in SIP message
         }
         if (originalConnection instanceof ImsPhoneConnection) {
             maybeConfigureDeviceToDeviceCommunication();
         }
         mIsMultiParty = mOriginalConnection.isMultiparty();
 
-        boolean persistDropsFgCallExtra = maybePersistDropsFgCallExtra();
-        Log.i(this, "persistDropsFgCallExtra? " + persistDropsFgCallExtra);
-        if (mOriginalConnection.isActiveCallDisconnectedOnAnswer()) {
-            extrasToPut.putBoolean(Connection.EXTRA_ANSWERING_DROPS_FG_CALL, true);
-        } else if (!persistDropsFgCallExtra) {
-            extrasToRemove.add(Connection.EXTRA_ANSWERING_DROPS_FG_CALL);
-        }
+        updateAnsweringDropsFgCall(mOriginalConnection.isActiveCallDisconnectedOnAnswer());
+
+        Bundle extrasToPut = new Bundle();
+        List<String> extrasToRemove = new ArrayList<>();
 
         if (shouldSetDisableAddCallExtra()) {
             extrasToPut.putBoolean(Connection.EXTRA_DISABLE_ADD_CALL, true);
@@ -1870,6 +1863,9 @@ abstract class TelephonyConnection extends Connection implements Holdable,
     }
 
     private boolean maybePersistDropsFgCallExtra() {
+        if (Flags.dynamicDropsFgCallExtra() && isConcurrentCallsPossible()) {
+            return false;
+        }
         Bundle extras = getExtras();
         // Check if the extras already has the drops fg call extra already set (e.g. by Telecom).
         // Used to prevent removal in the case that KEY_SHOW_VOWIFI_DROP_DIALOG_ON_DSDS_BOOL is
@@ -1879,6 +1875,25 @@ abstract class TelephonyConnection extends Connection implements Holdable,
         return b.getBoolean(
                 CarrierConfigManager.KEY_SHOW_VOWIFI_DROP_DIALOG_ON_DSDS_BOOL)
                 && extras.getBoolean(Connection.EXTRA_ANSWERING_DROPS_FG_CALL, false);
+    }
+
+    private boolean isConcurrentCallsPossible() {
+        Phone phone = getPhone();
+        if (phone == null || phone.getContext() == null) {
+            return false;
+        }
+        TelephonyManager tm = (TelephonyManager) phone.getContext()
+                .getSystemService(Context.TELEPHONY_SERVICE);
+        if (tm == null) {
+            return false;
+        }
+        try {
+            return tm.getMaxNumberOfSimultaneouslyActiveSims() > 1
+                || (tm.getPhoneCapability() != null
+                    && tm.getPhoneCapability().getMaxActiveVoiceSubscriptions() > 1);
+        } catch (IllegalStateException ise) {
+            return false;
+        }
     }
 
     /**
@@ -1944,9 +1959,31 @@ abstract class TelephonyConnection extends Connection implements Holdable,
             newExtras.putBoolean(Connection.EXTRA_DISABLE_ADD_CALL, true);
             putTelephonyExtras(newExtras);
         } else {
-// QTI_BEGIN: 2022-03-07: Telephony: Remove EXTRA_DISABLE_ADD_CALL for all Listeners
-            removeTelephonyExtras(Arrays.asList(Connection.EXTRA_DISABLE_ADD_CALL));
-// QTI_END: 2022-03-07: Telephony: Remove EXTRA_DISABLE_ADD_CALL for all Listeners
+            ArrayList<String> toRemove = new ArrayList<>();
+            toRemove.add(Connection.EXTRA_DISABLE_ADD_CALL);
+            removeTelephonyExtras(toRemove);
+        }
+    }
+
+    private void updateAnsweringDropsFgCall(boolean answeringDisconnects) {
+        Bundle extrasToPut = new Bundle();
+        List<String> extrasToRemove = new ArrayList<>();
+        boolean persistDropsFgCallExtra = maybePersistDropsFgCallExtra();
+        if (answeringDisconnects) {
+            extrasToPut.putBoolean(Connection.EXTRA_ANSWERING_DROPS_FG_CALL, true);
+        } else if (!persistDropsFgCallExtra) {
+            extrasToRemove.add(Connection.EXTRA_ANSWERING_DROPS_FG_CALL);
+        }
+        putTelephonyExtras(extrasToPut);
+        removeTelephonyExtras(extrasToRemove);
+    }
+
+    private void refreshAnsweringDropsFgCall() {
+        if (!Flags.dynamicDropsFgCallExtra()) {
+            return;
+        }
+        if (mOriginalConnection != null) {
+            updateAnsweringDropsFgCall(mOriginalConnection.isActiveCallDisconnectedOnAnswer());
         }
     }
 
@@ -2007,31 +2044,6 @@ abstract class TelephonyConnection extends Connection implements Holdable,
         }
     }
 
-// QTI_BEGIN: 2020-11-17: Telephony: IMS: Do not show wrong prompt in case of VT upgrade request.
-    private void maybeRemoveAnsweringDropsFgCallExtra() {
-// QTI_END: 2020-11-17: Telephony: IMS: Do not show wrong prompt in case of VT upgrade request.
-// QTI_BEGIN: 2021-06-18: Telephony: IMS: Add check to properly remove the call extra
-        if(mOriginalConnection == null || !mOriginalConnection.isActiveCallDisconnectedOnAnswer()) {
-            return;
-        }
-
-        Call.State state = mOriginalConnection.getState();
-
-        if (state == Call.State.INCOMING || state == Call.State.WAITING) {
-            return;
-// QTI_END: 2021-06-18: Telephony: IMS: Add check to properly remove the call extra
-// QTI_BEGIN: 2020-11-17: Telephony: IMS: Do not show wrong prompt in case of VT upgrade request.
-        }
-// QTI_END: 2020-11-17: Telephony: IMS: Do not show wrong prompt in case of VT upgrade request.
-// QTI_BEGIN: 2021-06-18: Telephony: IMS: Add check to properly remove the call extra
-
-        Log.v(TelephonyConnection.this, "maybeRemoveAnsweringDropsFgCallExtra removing extra");
-        removeExtras(Connection.EXTRA_ANSWERING_DROPS_FG_CALL);
-// QTI_END: 2021-06-18: Telephony: IMS: Add check to properly remove the call extra
-// QTI_BEGIN: 2020-11-17: Telephony: IMS: Do not show wrong prompt in case of VT upgrade request.
-    }
-
-// QTI_END: 2020-11-17: Telephony: IMS: Do not show wrong prompt in case of VT upgrade request.
     private int transformCodec(int codec) {
         switch (codec) {
             case ImsStreamMediaProfile.AUDIO_QUALITY_NONE:
@@ -2097,41 +2109,21 @@ abstract class TelephonyConnection extends Connection implements Holdable,
         boolean wasVideoCall = false;
         boolean isVowifiEnabled = false;
         if (phone instanceof ImsPhone) {
-            ImsPhone imsPhone = (ImsPhone) phone;
-// QTI_BEGIN: 2018-02-22: Telephony: IMS-VT: Fix add call option missing issue after ending VT call.
-            ImsCall call = null;
-// QTI_END: 2018-02-22: Telephony: IMS-VT: Fix add call option missing issue after ending VT call.
-            if (imsPhone.getForegroundCall() != null
-                    && imsPhone.getForegroundCall().getImsCall() != null) {
-// QTI_BEGIN: 2018-02-22: Telephony: IMS-VT: Fix add call option missing issue after ending VT call.
-                call = imsPhone.getForegroundCall().getImsCall();
-// QTI_END: 2018-02-22: Telephony: IMS-VT: Fix add call option missing issue after ending VT call.
-// QTI_BEGIN: 2025-01-29: Telephony: Revert "DSDA: Check background connections to disable add call option"
-            } else if (imsPhone.getBackgroundCall() != null
-                    && imsPhone.getBackgroundCall().getImsCall() != null) {
-                call = imsPhone.getBackgroundCall().getImsCall();
-// QTI_END: 2025-01-29: Telephony: Revert "DSDA: Check background connections to disable add call option"
-// QTI_BEGIN: 2018-02-22: Telephony: IMS-VT: Fix add call option missing issue after ending VT call.
-            } else if (imsPhone.getRingingCall() != null
-                    && imsPhone.getRingingCall().getImsCall() != null) {
-                call = imsPhone.getRingingCall().getImsCall();
-            }
-            if (call != null) {
-// QTI_END: 2018-02-22: Telephony: IMS-VT: Fix add call option missing issue after ending VT call.
-                isCurrentVideoCall = call.isVideoCall();
-                wasVideoCall = call.wasVideoCall();
+            ImsPhoneCall foregroundCall = ((ImsPhone) phone).getForegroundCall();
+            if (foregroundCall != null) {
+                ImsCall call = foregroundCall.getImsCall();
+                if (call != null) {
+                    isCurrentVideoCall = call.isVideoCall();
+                    wasVideoCall = call.wasVideoCall();
+                }
             }
 
             isVowifiEnabled = isWfcEnabled(phone);
         }
 
-// QTI_BEGIN: 2025-01-29: Telephony: Revert "DSDA: Check background connections to disable add call option"
         if (isCurrentVideoCall) {
-// QTI_END: 2025-01-29: Telephony: Revert "DSDA: Check background connections to disable add call option"
             return true;
-// QTI_BEGIN: 2025-01-29: Telephony: Revert "DSDA: Check background connections to disable add call option"
         } else if (wasVideoCall && isWifi() && !isVowifiEnabled) {
-// QTI_END: 2025-01-29: Telephony: Revert "DSDA: Check background connections to disable add call option"
             return true;
         }
         return false;
@@ -2375,11 +2367,7 @@ abstract class TelephonyConnection extends Connection implements Holdable,
             for (Connection current : getTelephonyConnectionService().getAllConnections()) {
                 if (current != this && current instanceof TelephonyConnection) {
                     TelephonyConnection other = (TelephonyConnection) current;
-// QTI_BEGIN: 2021-10-11: Telephony: Add null checks for getPhone() to avoid Null Pointer Exception.
-                    if (getPhone() != null && other.getPhone() != null
-                            && (getPhone().getSubId() == other.getPhone().getSubId())
-                            && canTransfer(other)) {
-// QTI_END: 2021-10-11: Telephony: Add null checks for getPhone() to avoid Null Pointer Exception.
+                    if (canTransfer(other)) {
                         canConsultativeTransfer = true;
                         break;
                     }
@@ -2454,12 +2442,6 @@ abstract class TelephonyConnection extends Connection implements Holdable,
     @VisibleForTesting(visibility = VisibleForTesting.Visibility.PROTECTED)
     public void hangup(int telephonyDisconnectCode) {
         if (mOriginalConnection != null) {
-// QTI_BEGIN: 2020-07-28: Telephony: IMS: Add logic for Pseudo DSDA support
-            if (mHangupDisconnectCause != DisconnectCause.NOT_VALID) {
-                Log.i(this, "hangup already called once");
-                return;
-            }
-// QTI_END: 2020-07-28: Telephony: IMS: Add logic for Pseudo DSDA support
             mHangupDisconnectCause = telephonyDisconnectCode;
             try {
                 // Hanging up a ringing call requires that we invoke call.hangup() as opposed to
@@ -2480,9 +2462,6 @@ abstract class TelephonyConnection extends Connection implements Holdable,
                     mOriginalConnection.hangup();
                 }
             } catch (CallStateException e) {
-// QTI_BEGIN: 2025-03-04: Telephony: Reset mHangupDisconnectCause when hangup is rejected in Telephony
-                mHangupDisconnectCause = DisconnectCause.NOT_VALID;
-// QTI_END: 2025-03-04: Telephony: Reset mHangupDisconnectCause when hangup is rejected in Telephony
                 Log.e(this, e, "Call to Connection.hangup failed with exception");
             }
         } else {
@@ -2646,28 +2625,38 @@ abstract class TelephonyConnection extends Connection implements Holdable,
                     mOriginalConnectionExtras.putAll(extras);
 
                     // Remap any string extras that have a remapping defined.
-                    for (String key : mOriginalConnectionExtras.keySet()) {
-                        if (sExtrasMap.containsKey(key)) {
-                            String newKey = sExtrasMap.get(key);
-                            mOriginalConnectionExtras.putString(newKey, extras.getString(key));
-                            mOriginalConnectionExtras.remove(key);
+                    if (Flags.safeUpdateConnectionExtras()) {
+                        for (Map.Entry<String, String> entry : sExtrasMap.entrySet()) {
+                            String oldKey = entry.getKey();
+                            if (mOriginalConnectionExtras.containsKey(oldKey)) {
+                                String newKey = entry.getValue();
+                                mOriginalConnectionExtras.putString(newKey,
+                                        extras.getString(oldKey));
+                                mOriginalConnectionExtras.remove(oldKey);
+                            }
+                        }
+                    } else {
+                        for (String key : mOriginalConnectionExtras.keySet()) {
+                            if (sExtrasMap.containsKey(key)) {
+                                String newKey = sExtrasMap.get(key);
+                                mOriginalConnectionExtras.putString(newKey, extras.getString(key));
+                                mOriginalConnectionExtras.remove(key);
+                            }
                         }
                     }
 
                     // Ensure extras are propagated to Telecom.
                     putTelephonyExtras(mOriginalConnectionExtras);
-// QTI_BEGIN: 2020-07-02: Telephony: IMS: Handle add participant support information extra
                     // If extras contain Conference support information,
-                    // then ensure capabilities are updated and propagated to Telecom.
+                    // then ensure capabilities are updated.
                     if (mOriginalConnectionExtras.containsKey(
-// QTI_END: 2020-07-02: Telephony: IMS: Handle add participant support information extra
                             ImsCallProfile.EXTRA_EXTENDING_TO_CONFERENCE_SUPPORTED)
                             || mOriginalConnectionExtras.containsKey(
                                 ImsCallProfile.EXTRA_CONFERENCE_AVAIL)) {
-// QTI_BEGIN: 2020-07-02: Telephony: IMS: Handle add participant support information extra
                         updateConnectionCapabilities();
                     }
-// QTI_END: 2020-07-02: Telephony: IMS: Handle add participant support information extra
+                    // If extras contain or contained Cross Sim information,
+                    // then ensure connection properties are updated and propagated to Telecom.
                     // Also, update the status hints in the case the call has
                     // has moved from cross sim call back to wifi
                     mWasCrossSim |= mOriginalConnectionExtras.containsKey(
@@ -2826,48 +2815,9 @@ abstract class TelephonyConnection extends Connection implements Holdable,
                                 == android.telephony.DisconnectCause.EMERGENCY_PERM_FAILURE);
                     } else {
                         int preciseDisconnectCause = CallFailCause.NOT_VALID;
-// QTI_BEGIN: 2018-03-21: Telephony: Display Supplementary Service Notification
-                        if (mSsNotification != null) {
-// QTI_END: 2018-03-21: Telephony: Display Supplementary Service Notification
-// QTI_BEGIN: 2020-01-30: Telephony: Call setTelephonyConnectionDisconnected to notify call disconnect
-                            setTelephonyConnectionDisconnected(
-                                    DisconnectCauseUtil.toTelecomDisconnectCause(
-// QTI_END: 2020-01-30: Telephony: Call setTelephonyConnectionDisconnected to notify call disconnect
-// QTI_BEGIN: 2018-03-21: Telephony: Display Supplementary Service Notification
-                                    mOriginalConnection.getDisconnectCause(),
-                                    mOriginalConnection.getVendorDisconnectCause(),
-                                    mSsNotification.notificationType,
-                                    mSsNotification.code,
-                                    getPhone().getPhoneId()));
-                            mSsNotification = null;
-                            DisconnectCauseUtil.mNotificationCode = 0xFF;
-                            DisconnectCauseUtil.mNotificationType = 0xFF;
-                        } else {
-                            if (mShowPreciseFailedCause) {
-                                preciseDisconnectCause =
-                                        mOriginalConnection.getPreciseDisconnectCause();
-                            }
-// QTI_END: 2018-03-21: Telephony: Display Supplementary Service Notification
-                            int disconnectCause = mOriginalConnection.getDisconnectCause();
-                            if ((mHangupDisconnectCause != DisconnectCause.NOT_VALID)
-                                    && (mHangupDisconnectCause != disconnectCause)) {
-                                Log.i(LOG_TAG, "setDisconnected: override cause: " + disconnectCause
-                                        + " -> " + mHangupDisconnectCause);
-                                disconnectCause = mHangupDisconnectCause;
-                            }
-                            ImsReasonInfo imsReasonInfo = null;
-                            if (isImsConnection()) {
-                                ImsPhoneConnection imsPhoneConnection =
-                                        (ImsPhoneConnection) mOriginalConnection;
-                                imsReasonInfo = imsPhoneConnection.getImsReasonInfo();
-                            }
-                            setTelephonyConnectionDisconnected(
-                                    DisconnectCauseUtil.toTelecomDisconnectCause(
-                                            disconnectCause,
-                                            preciseDisconnectCause,
-                                            mOriginalConnection.getVendorDisconnectCause(),
-                                            getPhone().getPhoneId(), imsReasonInfo,
-                                            new FlagsAdapterImpl()));
+                        if (mShowPreciseFailedCause) {
+                            preciseDisconnectCause =
+                                    mOriginalConnection.getPreciseDisconnectCause();
                         }
                         if ((mHangupDisconnectCause != DisconnectCause.NOT_VALID)
                                 && (mHangupDisconnectCause != cause)) {
@@ -2903,7 +2853,11 @@ abstract class TelephonyConnection extends Connection implements Holdable,
                                                 .KEY_AUTO_UNHOLD_ON_REMOTE_DISCONNECT_BOOL)
                                 && hasRemoteDisconnectCause;
                         // Try unholding the background call if it exists.
-                        if (isAutoUnholdSupported) {
+                        Phone phone = getPhone();
+                        Call bgCall = (phone != null) ? phone.getBackgroundCall() : null;
+                        if (isAutoUnholdSupported
+                                && bgCall != null
+                                && bgCall.getState() == Call.State.HOLDING) {
                             sendUnhold();
                         }
                         close();
@@ -2941,9 +2895,6 @@ abstract class TelephonyConnection extends Connection implements Holdable,
         updateMultiparty();
         refreshDisableAddCall();
         refreshCodec();
-// QTI_BEGIN: 2020-11-17: Telephony: IMS: Do not show wrong prompt in case of VT upgrade request.
-        maybeRemoveAnsweringDropsFgCallExtra();
-// QTI_END: 2020-11-17: Telephony: IMS: Do not show wrong prompt in case of VT upgrade request.
     }
 
     /**
@@ -2956,6 +2907,7 @@ abstract class TelephonyConnection extends Connection implements Holdable,
 
         if (mIsMultiParty != mOriginalConnection.isMultiparty()) {
             mIsMultiParty = mOriginalConnection.isMultiparty();
+
             if (mIsMultiParty) {
                 notifyConferenceStarted();
             }
@@ -3011,6 +2963,11 @@ abstract class TelephonyConnection extends Connection implements Holdable,
                 }
             }
         }
+        //video state have to be the latest before report call ACTIVE
+        if (mOriginalConnection != null && getVideoState() != mOriginalConnection.getVideoState()) {
+            Log.d(this, "video state is changed when ACTIVE: " + mOriginalConnection.getVideoState());
+            setTelephonyVideoState(mOriginalConnection.getVideoState());
+        }
         setTelephonyConnectionActive();
     }
 
@@ -3057,7 +3014,7 @@ abstract class TelephonyConnection extends Connection implements Holdable,
     /**
      * Determines if the current connection has RTT enabled.
      */
-    private boolean isRtt() {
+    boolean isRtt() {
         return mOriginalConnection != null
                 && mOriginalConnection.getPhoneType() == PhoneConstants.PHONE_TYPE_IMS
                 && mOriginalConnection instanceof ImsPhoneConnection
@@ -3067,7 +3024,7 @@ abstract class TelephonyConnection extends Connection implements Holdable,
     /**
      * Determines if the current connection is cross sim calling
      */
-    private boolean isCrossSimCall() {
+    boolean isCrossSimCall() {
         return mOriginalConnection != null
                 && mOriginalConnection.getPhoneType() == PhoneConstants.PHONE_TYPE_IMS
                 && mOriginalConnection instanceof ImsPhoneConnection
@@ -3155,18 +3112,9 @@ abstract class TelephonyConnection extends Connection implements Holdable,
                 (mOriginalConnectionCapabilities & Capability.SUPPORTS_VT_REMOTE_BIDIRECTIONAL)
                         == Capability.SUPPORTS_VT_REMOTE_BIDIRECTIONAL);
 
-// QTI_BEGIN: 2020-09-15: Telephony: IMS: Allow VT calls when tty-on
-        PersistableBundle pb = getCarrierConfig();
-        boolean vtTtySupported = false;
-        if(pb != null) {
-            vtTtySupported = pb.getBoolean(CarrierConfigManager.KEY_CARRIER_VT_TTY_SUPPORT_BOOL);
-        }
-// QTI_END: 2020-09-15: Telephony: IMS: Allow VT calls when tty-on
         boolean isLocalVideoSupported = (mOriginalConnectionCapabilities
                 & Capability.SUPPORTS_VT_LOCAL_BIDIRECTIONAL)
-// QTI_BEGIN: 2020-09-15: Telephony: IMS: Allow VT calls when tty-on
-                == Capability.SUPPORTS_VT_LOCAL_BIDIRECTIONAL && (vtTtySupported || !mIsTtyEnabled);
-// QTI_END: 2020-09-15: Telephony: IMS: Allow VT calls when tty-on
+                == Capability.SUPPORTS_VT_LOCAL_BIDIRECTIONAL && !mIsTtyEnabled;
         capabilities = changeBitmask(capabilities, CAPABILITY_SUPPORTS_VT_LOCAL_BIDIRECTIONAL,
                 isLocalVideoSupported);
 
@@ -3393,22 +3341,12 @@ abstract class TelephonyConnection extends Connection implements Holdable,
             int labelId = isValidRingingCall()
                     ? R.string.status_hint_label_incoming_wifi_call
                     : R.string.status_hint_label_wifi_call;
-// QTI_BEGIN: 2018-03-09: Telephony: Fix for Wi-Fi Call to show Sub Information
-            String subInfoSuffix = "";
-            if (TelephonyManager.getDefault().getPhoneCount() > 1) {
-                final int phoneId = getPhone().getPhoneId();
-                SubscriptionInfo sub = SubscriptionManager.from(getPhone().getContext())
-                    .getActiveSubscriptionInfoForSimSlotIndex(phoneId);
-                if (sub != null) {
-                    String displayName = sub.getDisplayName().toString();
-                    subInfoSuffix = " " + displayName + " SIM " + (sub.getSimSlotIndex() + 1);
-                }
-            }
-// QTI_END: 2018-03-09: Telephony: Fix for Wi-Fi Call to show Sub Information
 
             Context context = getPhone().getContext();
+            CharSequence label = BidiFormatter.getInstance()
+                    .unicodeWrap(getResourceString(labelId));
             setTelephonyStatusHints(new StatusHints(
-                    getResourceString(labelId) + subInfoSuffix,
+                    label,
                     Icon.createWithResource(
                             context, R.drawable.ic_signal_wifi_4_bar_24dp),
                     null /* extras */));
@@ -4307,6 +4245,4 @@ abstract class TelephonyConnection extends Connection implements Holdable,
     public void setEmergencyUrns(@Nullable List<String> emergencyUrns) {
         mEmergencyUrns = emergencyUrns;
     }
-// QTI_BEGIN: 2021-10-11: Telephony: Add null checks for getPhone() to avoid Null Pointer Exception.
 }
-// QTI_END: 2021-10-11: Telephony: Add null checks for getPhone() to avoid Null Pointer Exception.

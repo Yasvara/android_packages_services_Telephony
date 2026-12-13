@@ -14,12 +14,6 @@
  * limitations under the License.
  */
 
-/*
-​​ * ​​​Changes from Qualcomm Technologies, Inc. are provided under the following license:
- * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
- * SPDX-License-Identifier: BSD-3-Clause-Clear
- */
-
 package com.android.services.telephony;
 
 import android.content.Context;
@@ -41,17 +35,8 @@ import com.android.phone.ImsUtil;
 import com.android.phone.PhoneGlobals;
 import com.android.phone.R;
 
-// QTI_BEGIN: 2018-03-21: Telephony: Display Supplementary Service Notification
-import com.android.internal.telephony.gsm.SuppServiceNotification;
-
-// QTI_END: 2018-03-21: Telephony: Display Supplementary Service Notification
 public class DisconnectCauseUtil {
 
-// QTI_BEGIN: 2018-03-21: Telephony: Display Supplementary Service Notification
-    public static int mNotificationCode = 0xFF;
-    public static int mNotificationType = 0xFF;
-
-// QTI_END: 2018-03-21: Telephony: Display Supplementary Service Notification
    /**
     * Converts from a disconnect code in {@link android.telephony.DisconnectCause} into a more
     * generic {@link android.telecom.DisconnectCause} object, possibly populated with a localized
@@ -64,15 +49,6 @@ public class DisconnectCauseUtil {
                 CallFailCause.NOT_VALID, null /* reason */);
     }
 
-// QTI_BEGIN: 2018-03-21: Telephony: Display Supplementary Service Notification
-    public static DisconnectCause toTelecomDisconnectCause(int telephonyDisconnectCause,
-            String reason, int type, int code, int phoneId) {
-        mNotificationCode = code;
-        mNotificationType = type;
-        return toTelecomDisconnectCause(telephonyDisconnectCause, reason, phoneId);
-    }
-
-// QTI_END: 2018-03-21: Telephony: Display Supplementary Service Notification
    /**
     * Converts from a disconnect code in {@link android.telephony.DisconnectCause} into a more
     * generic {@link android.telecom.DisconnectCause}.object, possibly populated with a localized
@@ -128,8 +104,12 @@ public class DisconnectCauseUtil {
     public static DisconnectCause toTelecomDisconnectCause(
             int telephonyDisconnectCause, int telephonyPreciseDisconnectCause, String reason,
             int phoneId, ImsReasonInfo imsReasonInfo, FlagsAdapter featureFlags) {
-        return toTelecomDisconnectCause(telephonyDisconnectCause, telephonyPreciseDisconnectCause,
-                reason, phoneId, imsReasonInfo, getCarrierConfigBundle(phoneId), featureFlags,
+        return toTelecomDisconnectCause(
+                PhoneGlobals.getInstance(),
+                telephonyDisconnectCause, telephonyPreciseDisconnectCause,
+                reason, phoneId, imsReasonInfo,
+                getCarrierConfigBundle(PhoneGlobals.getInstance(), phoneId),
+                featureFlags,
                 false);
     }
 
@@ -147,8 +127,12 @@ public class DisconnectCauseUtil {
             int telephonyDisconnectCause, int telephonyPreciseDisconnectCause, String reason,
             int phoneId, ImsReasonInfo imsReasonInfo, FlagsAdapter featureFlags,
             boolean shouldTreatAsEmergency) {
-        return toTelecomDisconnectCause(telephonyDisconnectCause, telephonyPreciseDisconnectCause,
-                reason, phoneId, imsReasonInfo, getCarrierConfigBundle(phoneId), featureFlags,
+        return toTelecomDisconnectCause(
+                PhoneGlobals.getInstance(),
+                telephonyDisconnectCause, telephonyPreciseDisconnectCause,
+                reason, phoneId, imsReasonInfo,
+                getCarrierConfigBundle(PhoneGlobals.getInstance(), phoneId),
+                featureFlags,
                 shouldTreatAsEmergency);
     }
 
@@ -160,20 +144,19 @@ public class DisconnectCauseUtil {
      */
     @VisibleForTesting
     static DisconnectCause toTelecomDisconnectCause(
+            Context context,
             int telephonyDisconnectCause, int telephonyPreciseDisconnectCause, String reason,
             int phoneId, ImsReasonInfo imsReasonInfo, PersistableBundle carrierConfig,
             FlagsAdapter featureFlags, boolean shouldTreatAsEmergency) {
-        Context context = PhoneGlobals.getInstance();
-
         return new DisconnectCause.Builder(
-                toTelecomDisconnectCauseCode(telephonyDisconnectCause, carrierConfig))
+                toTelecomDisconnectCauseCode(telephonyDisconnectCause, carrierConfig, featureFlags))
                 .setLabel(toTelecomDisconnectCauseLabel(context, telephonyDisconnectCause,
                         telephonyPreciseDisconnectCause, carrierConfig, featureFlags))
                 .setDescription(toTelecomDisconnectCauseDescription(
                         context, telephonyDisconnectCause, phoneId, shouldTreatAsEmergency,
                         carrierConfig))
                 .setReason(toTelecomDisconnectReason(
-                        context, telephonyDisconnectCause, reason, phoneId))
+                        context, telephonyDisconnectCause, reason, phoneId, featureFlags))
                 .setTone(toTelecomDisconnectCauseTone(
                         telephonyDisconnectCause, carrierConfig, featureFlags))
                 .setTelephonyDisconnectCause(telephonyDisconnectCause)
@@ -188,7 +171,9 @@ public class DisconnectCauseUtil {
      * @return The disconnect code as defined in {@link android.telecom.DisconnectCause}.
      */
     private static /*@DisconnectCause.DisconnectCauseCode*/ int toTelecomDisconnectCauseCode(
-            int telephonyDisconnectCause, PersistableBundle carrierConfig) {
+            int telephonyDisconnectCause,
+            PersistableBundle carrierConfig,
+            FlagsAdapter featureFlags) {
 
         // special case: some carriers determine what disconnect causes play the BUSY tone.
         // hence, must adjust the disconnectCause CODE to match the tone.
@@ -212,6 +197,16 @@ public class DisconnectCauseUtil {
 
             case android.telephony.DisconnectCause.INCOMING_MISSED:
                 return DisconnectCause.MISSED;
+
+            case android.telephony.DisconnectCause.UNWANTED:
+                if (android.telecom.flags.Flags.unwantedCallIndication()
+                        && featureFlags.unwantedCallIndication()) {
+                    return DisconnectCause.MISSED;
+                }
+                Log.w("DisconnectCauseUtil.toTelecomDisconnectCauseCode",
+                        "Unrecognized Telephony DisconnectCause "
+                        + telephonyDisconnectCause + " (flag disabled)");
+                return DisconnectCause.UNKNOWN;
 
             case android.telephony.DisconnectCause.INCOMING_REJECTED:
                 return DisconnectCause.REJECTED;
@@ -262,9 +257,6 @@ public class DisconnectCauseUtil {
             case android.telephony.DisconnectCause.ALREADY_DIALING:
             case android.telephony.DisconnectCause.CANT_CALL_WHILE_RINGING:
             case android.telephony.DisconnectCause.CALLING_DISABLED:
-// QTI_BEGIN: 2022-05-09: Telephony: Add Secure Mode specific DisconnectCause
-            case android.telephony.DisconnectCause.SECURE_MODE:
-// QTI_END: 2022-05-09: Telephony: Add Secure Mode specific DisconnectCause
             case android.telephony.DisconnectCause.TOO_MANY_ONGOING_CALLS:
             case android.telephony.DisconnectCause.OTASP_PROVISIONING_IN_PROCESS:
             case android.telephony.DisconnectCause.UNOBTAINABLE_NUMBER:
@@ -288,60 +280,12 @@ public class DisconnectCauseUtil {
             case android.telephony.DisconnectCause.IMS_SIP_ALTERNATE_EMERGENCY_CALL:
             case android.telephony.DisconnectCause.MEDIA_TIMEOUT:
             case android.telephony.DisconnectCause.SATELLITE_ENABLED:
-// QTI_BEGIN: 2021-08-12: Telephony: IMS: Add support for additional call information
-            case android.telephony.DisconnectCause.CONCURRENT_CALLS_NOT_POSSIBLE:
-// QTI_END: 2021-08-12: Telephony: IMS: Add support for additional call information
-            case android.telephony.DisconnectCause.NARROWBAND_TERRESTRIAL_NETWORK:
                 return DisconnectCause.ERROR;
 
             case android.telephony.DisconnectCause.DIALED_MMI:
             case android.telephony.DisconnectCause.EXITED_ECM:
             case android.telephony.DisconnectCause.MMI:
             case android.telephony.DisconnectCause.IMS_MERGED_SUCCESSFULLY:
-// QTI_BEGIN: 2018-04-10: Telephony: Return the correct res id for text and tone
-            case android.telephony.DisconnectCause.NO_CIRCUIT_AVAIL:
-            case android.telephony.DisconnectCause.NO_ROUTE_TO_DESTINATION:
-            case android.telephony.DisconnectCause.OPERATOR_DETERMINED_BARRING:
-            case android.telephony.DisconnectCause.CALL_FAIL_NO_USER_RESPONDING:
-            case android.telephony.DisconnectCause.CALL_FAIL_NO_ANSWER_FROM_USER:
-            case android.telephony.DisconnectCause.CALL_FAIL_DESTINATION_OUT_OF_ORDER:
-            case android.telephony.DisconnectCause.BEARER_CAPABILITY_NOT_AUTHORIZED:
-            case android.telephony.DisconnectCause.CHANNEL_UNACCEPTABLE:
-            case android.telephony.DisconnectCause.CALL_REJECTED:
-            case android.telephony.DisconnectCause.NUMBER_CHANGED:
-            case android.telephony.DisconnectCause.PREEMPTION:
-            case android.telephony.DisconnectCause.FACILITY_REJECTED:
-            case android.telephony.DisconnectCause.RESP_TO_STATUS_ENQUIRY:
-            case android.telephony.DisconnectCause.NETWORK_OUT_OF_ORDER:
-            case android.telephony.DisconnectCause.TEMPORARY_FAILURE:
-            case android.telephony.DisconnectCause.SWITCHING_EQUIPMENT_CONGESTION:
-            case android.telephony.DisconnectCause.ACCESS_INFORMATION_DISCARDED:
-            case android.telephony.DisconnectCause.REQUESTED_CIRCUIT_OR_CHANNEL_NOT_AVAILABLE:
-            case android.telephony.DisconnectCause.RESOURCES_UNAVAILABLE_OR_UNSPECIFIED:
-            case android.telephony.DisconnectCause.QOS_UNAVAILABLE:
-            case android.telephony.DisconnectCause.REQUESTED_FACILITY_NOT_SUBSCRIBED:
-            case android.telephony.DisconnectCause.INCOMING_CALLS_BARRED_WITHIN_CUG:
-            case android.telephony.DisconnectCause.BEARER_CAPABILITY_UNAVAILABLE:
-            case android.telephony.DisconnectCause.SERVICE_OPTION_NOT_AVAILABLE:
-            case android.telephony.DisconnectCause.BEARER_SERVICE_NOT_IMPLEMENTED:
-            case android.telephony.DisconnectCause.REQUESTED_FACILITY_NOT_IMPLEMENTED:
-            case android.telephony.DisconnectCause.ONLY_DIGITAL_INFORMATION_BEARER_AVAILABLE:
-            case android.telephony.DisconnectCause.SERVICE_OR_OPTION_NOT_IMPLEMENTED:
-            case android.telephony.DisconnectCause.INVALID_TRANSACTION_IDENTIFIER:
-            case android.telephony.DisconnectCause.USER_NOT_MEMBER_OF_CUG:
-            case android.telephony.DisconnectCause.INCOMPATIBLE_DESTINATION:
-            case android.telephony.DisconnectCause.INVALID_TRANSIT_NW_SELECTION:
-            case android.telephony.DisconnectCause.SEMANTICALLY_INCORRECT_MESSAGE:
-            case android.telephony.DisconnectCause.INVALID_MANDATORY_INFORMATION:
-            case android.telephony.DisconnectCause.MESSAGE_TYPE_NON_IMPLEMENTED:
-            case android.telephony.DisconnectCause.MESSAGE_TYPE_NOT_COMPATIBLE_WITH_PROTOCOL_STATE:
-            case android.telephony.DisconnectCause.INFORMATION_ELEMENT_NON_EXISTENT:
-            case android.telephony.DisconnectCause.CONDITIONAL_IE_ERROR:
-            case android.telephony.DisconnectCause.MESSAGE_NOT_COMPATIBLE_WITH_PROTOCOL_STATE:
-            case android.telephony.DisconnectCause.RECOVERY_ON_TIMER_EXPIRED:
-            case android.telephony.DisconnectCause.PROTOCOL_ERROR_UNSPECIFIED:
-            case android.telephony.DisconnectCause.INTERWORKING_UNSPECIFIED:
-// QTI_END: 2018-04-10: Telephony: Return the correct res id for text and tone
                 return DisconnectCause.OTHER;
 
             case android.telephony.DisconnectCause.NOT_VALID:
@@ -368,6 +312,9 @@ public class DisconnectCauseUtil {
     private static CharSequence toTelecomDisconnectCauseLabel(
             Context context, int telephonyDisconnectCause, int telephonyPreciseDisconnectCause,
             PersistableBundle carrierConfig, FlagsAdapter featureFlags) {
+        if (context == null) {
+            return "";
+        }
         CharSequence label;
 
         if (telephonyPreciseDisconnectCause != CallFailCause.NOT_VALID) {
@@ -505,11 +452,6 @@ public class DisconnectCauseUtil {
             case android.telephony.DisconnectCause.CALLING_DISABLED:
                 resourceId = R.string.callFailed_calling_disabled;
                 break;
-// QTI_BEGIN: 2022-05-09: Telephony: Add Secure Mode specific DisconnectCause
-            case android.telephony.DisconnectCause.SECURE_MODE:
-                resourceId = R.string.callFailed_secure_mode;
-                break;
-// QTI_END: 2022-05-09: Telephony: Add Secure Mode specific DisconnectCause
             case android.telephony.DisconnectCause.TOO_MANY_ONGOING_CALLS:
                 resourceId = R.string.callFailed_too_many_calls;
                 break;
@@ -532,14 +474,6 @@ public class DisconnectCauseUtil {
                 break;
             case android.telephony.DisconnectCause.SATELLITE_ENABLED:
                 resourceId = getSatelliteErrorString();
-                break;
-// QTI_BEGIN: 2021-08-12: Telephony: IMS: Add support for additional call information
-            case android.telephony.DisconnectCause.CONCURRENT_CALLS_NOT_POSSIBLE:
-                resourceId = R.string.callFailed_concurrent_calls_not_possible;
-                break;
-// QTI_END: 2021-08-12: Telephony: IMS: Add support for additional call information
-            case android.telephony.DisconnectCause.NARROWBAND_TERRESTRIAL_NETWORK:
-                resourceId = R.string.callFailed_narrowband_terrestrial_network;
                 break;
             default:
                 break;
@@ -751,36 +685,9 @@ public class DisconnectCauseUtil {
 
         Integer resourceId = null;
         switch (telephonyDisconnectCause) {
-// QTI_BEGIN: 2018-03-21: Telephony: Display Supplementary Service Notification
-            case android.telephony.DisconnectCause.INCOMING_MISSED: {
-                // If the network sends SVC Notification then this dialog will be displayed
-                // in case of B when the incoming call at B is not answered and gets forwarded
-                // to C
-                if (mNotificationType == SuppServiceNotification.NOTIFICATION_TYPE_CODE_2 &&
-                        mNotificationCode ==
-                        SuppServiceNotification.CODE_2_ADDITIONAL_CALL_FORWARDED) {
-                    resourceId = R.string.callUnanswered_forwarded;
-                }
+            case android.telephony.DisconnectCause.CALL_BARRED:
+                resourceId = R.string.callFailed_cb_enabled;
                 break;
-            }
-
-            case android.telephony.DisconnectCause.CALL_BARRED:{
-                // When call is disconnected with this code then it can either be barring from
-                // MO side or MT side.
-                // In MT case, if network sends SVC Notification then this dialog will be
-                // displayed when A is calling B & incoming is barred on B.
-                if (mNotificationType == SuppServiceNotification.NOTIFICATION_TYPE_CODE_1 &&
-                        mNotificationCode ==
-                        SuppServiceNotification.CODE_1_INCOMING_CALLS_BARRED) {
-                    resourceId = R.string.callFailed_incoming_cb_enabled;
-                } else {
-                    resourceId = R.string.callFailed_cb_enabled;
-                }
-// QTI_END: 2018-03-21: Telephony: Display Supplementary Service Notification
-                break;
-// QTI_BEGIN: 2018-03-21: Telephony: Display Supplementary Service Notification
-            }
-// QTI_END: 2018-03-21: Telephony: Display Supplementary Service Notification
 
             case android.telephony.DisconnectCause.CDMA_ALREADY_ACTIVATED:
                 resourceId = R.string.callFailed_cdma_activation;
@@ -847,9 +754,7 @@ public class DisconnectCauseUtil {
                 // failure in the telephony layer.
                 // TODO: Need UI spec for this failure case; for now just
                 // show a generic error.
-// QTI_BEGIN: 2019-05-23: Telephony: IMS: Change the description of DisconnectCause.OUTGOING_FAILURE
-                resourceId = R.string.incall_error_outgoing_call_failed;
-// QTI_END: 2019-05-23: Telephony: IMS: Change the description of DisconnectCause.OUTGOING_FAILURE
+                resourceId = R.string.incall_error_call_failed;
                 break;
 
             case android.telephony.DisconnectCause.POWER_OFF:
@@ -936,203 +841,6 @@ public class DisconnectCauseUtil {
 
             case android.telephony.DisconnectCause.MAXIMUM_NUMBER_OF_CALLS_REACHED:
                 resourceId = R.string.callFailed_maximum_reached;
-// QTI_BEGIN: 2018-04-10: Telephony: Return the correct res id for text and tone
-            // Supplementary for Clear Code
-            case android.telephony.DisconnectCause.BUSY:
-                resourceId = R.string.callFailed_userBusy;
-                break;
-
-            case android.telephony.DisconnectCause.NO_CIRCUIT_AVAIL:
-                resourceId = R.string.callFailed_no_circuit_avail;
-                break;
-
-            case android.telephony.DisconnectCause.TEMPORARY_FAILURE:
-                resourceId = R.string.callFailed_tempopary_failure;
-                break;
-
-            case android.telephony.DisconnectCause.SWITCHING_EQUIPMENT_CONGESTION:
-                resourceId = R.string.callFailed_switching_equipment_congestion;
-                break;
-
-            case android.telephony.DisconnectCause.REQUESTED_CIRCUIT_OR_CHANNEL_NOT_AVAILABLE:
-                resourceId = R.string.callFailed_requested_circuit_or_channel_not_available;
-                break;
-
-            case android.telephony.DisconnectCause.QOS_UNAVAILABLE:
-                resourceId = R.string.callFailed_QOS_unavailable;
-                break;
-
-            case android.telephony.DisconnectCause.BEARER_CAPABILITY_UNAVAILABLE:
-                resourceId = R.string.callFailed_bearer_capability_unavailable;
-                break;
-
-            case android.telephony.DisconnectCause.LIMIT_EXCEEDED:
-                resourceId = R.string.callFailed_limitExceeded;
-
-            case android.telephony.DisconnectCause.INVALID_NUMBER:
-                resourceId = R.string.callFailed_invalid_number_format;
-                break;
-
-            case android.telephony.DisconnectCause.UNOBTAINABLE_NUMBER:
-                resourceId = R.string.callFailed_unobtainable_number;
-                break;
-
-            case android.telephony.DisconnectCause.NO_ROUTE_TO_DESTINATION:
-                resourceId = R.string.callFailed_no_route_to_destination;
-                break;
-
-            case android.telephony.DisconnectCause.CALL_FAIL_NO_USER_RESPONDING:
-                resourceId = R.string.callFailed_no_user_responding;
-                break;
-
-            case android.telephony.DisconnectCause.CALL_FAIL_NO_ANSWER_FROM_USER:
-                resourceId = R.string.callFailed_no_answer_from_user;
-                break;
-
-            case android.telephony.DisconnectCause.CALL_FAIL_DESTINATION_OUT_OF_ORDER:
-                resourceId = R.string.callFailed_destination_out_of_order;
-                break;
-
-            case android.telephony.DisconnectCause.BEARER_CAPABILITY_NOT_AUTHORIZED:
-                resourceId = R.string.callFailed_bearer_capability_not_authorized;
-                break;
-
-            case android.telephony.DisconnectCause.CHANNEL_UNACCEPTABLE:
-                resourceId = R.string.callFailed_channel_unacceptable;
-                break;
-
-            case android.telephony.DisconnectCause.OPERATOR_DETERMINED_BARRING:
-                resourceId = R.string.callFailed_operator_determined_barring;
-                break;
-
-            case android.telephony.DisconnectCause.CALL_REJECTED:
-                resourceId = R.string.callFailed_call_rejected;
-                break;
-
-            case android.telephony.DisconnectCause.NUMBER_CHANGED:
-                resourceId = R.string.callFailed_number_changed;
-                break;
-
-            case android.telephony.DisconnectCause.PREEMPTION:
-                resourceId = R.string.callFailed_preemption;
-                break;
-
-            case android.telephony.DisconnectCause.FACILITY_REJECTED:
-                resourceId = R.string.callFailed_facility_rejected;
-                break;
-
-            case android.telephony.DisconnectCause.RESP_TO_STATUS_ENQUIRY:
-                resourceId = R.string.callFailed_resp_to_status_enquiry;
-                break;
-
-            case android.telephony.DisconnectCause.NORMAL_UNSPECIFIED:
-                resourceId = R.string.callFailed_normal_unspecified;
-                break;
-
-            case android.telephony.DisconnectCause.NETWORK_OUT_OF_ORDER:
-                resourceId = R.string.callFailed_network_out_of_order;
-                break;
-
-            case android.telephony.DisconnectCause.ACCESS_INFORMATION_DISCARDED:
-                resourceId = R.string.callFailed_access_information_discarded;
-                break;
-
-            case android.telephony.DisconnectCause.RESOURCES_UNAVAILABLE_OR_UNSPECIFIED:
-                resourceId = R.string.callFailed_resources_unavailable_or_unspecified;
-                break;
-
-            case android.telephony.DisconnectCause.REQUESTED_FACILITY_NOT_SUBSCRIBED:
-                resourceId = R.string.callFailed_requested_facility_not_subscribed;
-                break;
-
-            case android.telephony.DisconnectCause.INCOMING_CALLS_BARRED_WITHIN_CUG:
-                resourceId = R.string.callFailed_incoming_calls_barred_within_CUG;
-                break;
-
-            case android.telephony.DisconnectCause.SERVICE_OPTION_NOT_AVAILABLE:
-                resourceId = R.string.callFailed_service_option_not_available;
-                break;
-
-            case android.telephony.DisconnectCause.BEARER_SERVICE_NOT_IMPLEMENTED:
-                resourceId = R.string.callFailed_bearer_service_not_implemented;
-                break;
-
-            case android.telephony.DisconnectCause.REQUESTED_FACILITY_NOT_IMPLEMENTED:
-                resourceId = R.string.callFailed_requested_facility_not_implemented;
-                break;
-
-            case android.telephony.DisconnectCause.ONLY_DIGITAL_INFORMATION_BEARER_AVAILABLE:
-                resourceId = R.string.callFailed_only_digital_information_bearer_available;
-                break;
-
-            case android.telephony.DisconnectCause.SERVICE_OR_OPTION_NOT_IMPLEMENTED:
-                resourceId = R.string.callFailed_service_or_option_not_implemented;
-                break;
-
-            case android.telephony.DisconnectCause.INVALID_TRANSACTION_IDENTIFIER:
-                resourceId = R.string.callFailed_invalid_transaction_identifier;
-                break;
-
-            case android.telephony.DisconnectCause.USER_NOT_MEMBER_OF_CUG:
-                resourceId = R.string.callFailed_user_not_member_of_CUG;
-                break;
-
-            case android.telephony.DisconnectCause.INCOMPATIBLE_DESTINATION:
-                resourceId = R.string.callFailed_incompatible_destination;
-                break;
-
-            case android.telephony.DisconnectCause.INVALID_TRANSIT_NW_SELECTION:
-                resourceId = R.string.callFailed_invalid_transit_NW_selection;
-                break;
-
-            case android.telephony.DisconnectCause.SEMANTICALLY_INCORRECT_MESSAGE:
-                resourceId = R.string.callFailed_semantically_incorrect_message;
-                break;
-
-            case android.telephony.DisconnectCause.INVALID_MANDATORY_INFORMATION:
-                resourceId = R.string.callFailed_invalid_mandatory_information;
-                break;
-
-            case android.telephony.DisconnectCause.MESSAGE_TYPE_NON_IMPLEMENTED:
-                resourceId = R.string.callFailed_message_type_non_implemented;
-                break;
-
-            case android.telephony.DisconnectCause.MESSAGE_TYPE_NOT_COMPATIBLE_WITH_PROTOCOL_STATE:
-                resourceId = R.string.callFailed_message_type_not_compatible_with_protocol_state;
-                break;
-
-            case android.telephony.DisconnectCause.INFORMATION_ELEMENT_NON_EXISTENT:
-                resourceId = R.string.callFailed_information_element_non_existent;
-                break;
-
-            case android.telephony.DisconnectCause.CONDITIONAL_IE_ERROR:
-                resourceId = R.string.callFailed_conditional_IE_error;
-                break;
-
-            case android.telephony.DisconnectCause.MESSAGE_NOT_COMPATIBLE_WITH_PROTOCOL_STATE:
-                resourceId = R.string.callFailed_message_not_compatible_with_protocol_state;
-                break;
-
-            case android.telephony.DisconnectCause.RECOVERY_ON_TIMER_EXPIRED:
-                resourceId = R.string.callFailed_recovery_on_timer_expired;
-                break;
-
-            case android.telephony.DisconnectCause.PROTOCOL_ERROR_UNSPECIFIED:
-                resourceId = R.string.callFailed_protocol_error_unspecified;
-                break;
-
-            case android.telephony.DisconnectCause.INTERWORKING_UNSPECIFIED:
-                resourceId = R.string.callFailed_interworking_unspecified;
-                break;
-
-            case android.telephony.DisconnectCause.NORMAL:
-                resourceId = R.string.callFailed_normal;
-                break;
-
-            case android.telephony.DisconnectCause.NON_SELECTED_USER_CLEARING:
-                resourceId = R.string.callFailed_non_selected_user_clearing;
-                break;
-// QTI_END: 2018-04-10: Telephony: Return the correct res id for text and tone
 
             case android.telephony.DisconnectCause.OUTGOING_CANCELED:
                 // We don't want to show any dialog for the canceled case since the call was
@@ -1168,11 +876,6 @@ public class DisconnectCauseUtil {
             case android.telephony.DisconnectCause.CALLING_DISABLED:
                 resourceId = R.string.callFailed_calling_disabled;
                 break;
-// QTI_BEGIN: 2022-05-09: Telephony: Add Secure Mode specific DisconnectCause
-            case android.telephony.DisconnectCause.SECURE_MODE:
-                resourceId = R.string.callFailed_secure_mode;
-                break;
-// QTI_END: 2022-05-09: Telephony: Add Secure Mode specific DisconnectCause
             case android.telephony.DisconnectCause.TOO_MANY_ONGOING_CALLS:
                 resourceId = R.string.callFailed_too_many_calls;
                 break;
@@ -1196,14 +899,6 @@ public class DisconnectCauseUtil {
             case android.telephony.DisconnectCause.SATELLITE_ENABLED:
                 resourceId = getSatelliteErrorString();
                 break;
-// QTI_BEGIN: 2021-08-12: Telephony: IMS: Add support for additional call information
-            case android.telephony.DisconnectCause.CONCURRENT_CALLS_NOT_POSSIBLE:
-                resourceId = R.string.callFailed_concurrent_calls_not_possible;
-                break;
-// QTI_END: 2021-08-12: Telephony: IMS: Add support for additional call information
-            case android.telephony.DisconnectCause.NARROWBAND_TERRESTRIAL_NETWORK:
-                resourceId = R.string.callFailed_narrowband_terrestrial_network;
-                break;
             default:
                 break;
         }
@@ -1226,7 +921,7 @@ public class DisconnectCauseUtil {
      * @return The disconnect reason.
      */
     private static String toTelecomDisconnectReason(Context context, int telephonyDisconnectCause,
-            String reason, int phoneId) {
+            String reason, int phoneId, FlagsAdapter featureFlags) {
 
         if (context == null) {
             return "";
@@ -1246,6 +941,12 @@ public class DisconnectCauseUtil {
                 return DisconnectCause.REASON_IMS_ACCESS_BLOCKED;
             case android.telephony.DisconnectCause.OUTGOING_EMERGENCY_CALL_PLACED:
                 return DisconnectCause.REASON_EMERGENCY_CALL_PLACED;
+            case android.telephony.DisconnectCause.UNWANTED:
+                if (android.telecom.flags.Flags.unwantedCallIndication()
+                        && featureFlags.unwantedCallIndication()) {
+                    return android.telecom.DisconnectCause.REASON_UNWANTED;
+                }
+                break;
             case android.telephony.DisconnectCause.SATELLITE_ENABLED:
                 return reason;
         }
@@ -1287,15 +988,6 @@ public class DisconnectCauseUtil {
             case android.telephony.DisconnectCause.OUT_OF_SERVICE:
                 return ToneGenerator.TONE_CDMA_CALLDROP_LITE;
 
-// QTI_BEGIN: 2018-04-10: Telephony: Return the correct res id for text and tone
-            case android.telephony.DisconnectCause.NO_ROUTE_TO_DESTINATION:
-            case android.telephony.DisconnectCause.OPERATOR_DETERMINED_BARRING:
-            case android.telephony.DisconnectCause.CALL_FAIL_NO_USER_RESPONDING:
-            case android.telephony.DisconnectCause.NUMBER_CHANGED:
-            case android.telephony.DisconnectCause.CALL_FAIL_DESTINATION_OUT_OF_ORDER:
-            case android.telephony.DisconnectCause.BEARER_CAPABILITY_NOT_AUTHORIZED:
-            case android.telephony.DisconnectCause.USER_NOT_MEMBER_OF_CUG:
-// QTI_END: 2018-04-10: Telephony: Return the correct res id for text and tone
             case android.telephony.DisconnectCause.UNOBTAINABLE_NUMBER:
                 return ToneGenerator.TONE_SUP_ERROR;
 
@@ -1362,17 +1054,21 @@ public class DisconnectCauseUtil {
         return false;
     }
 
-    private static PersistableBundle getCarrierConfigBundle(int phoneId) {
-        Phone phone = PhoneFactory.getPhone(phoneId);
-        PersistableBundle config;
-
-        if (phone != null) {
-            config = PhoneGlobals.getInstance().getCarrierConfigForSubId(phone.getSubId());
-        } else {
-            config = PhoneGlobals.getInstance().getCarrierConfig();
+    private static PersistableBundle getCarrierConfigBundle(Context context, int phoneId) {
+        if (context == null) {
+            return new PersistableBundle();
         }
-
-        return config;
+        Phone phone = PhoneFactory.getPhone(phoneId);
+        PersistableBundle config = null;
+        CarrierConfigManager ccm = context.getSystemService(CarrierConfigManager.class);
+        if (ccm != null) {
+            if (phone != null) {
+                config = ccm.getConfigForSubId(phone.getSubId());
+            } else {
+                config = ccm.getConfig();
+            }
+        }
+        return config != null ? config : new PersistableBundle();
     }
 
     /**

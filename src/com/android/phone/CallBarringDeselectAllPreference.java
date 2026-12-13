@@ -12,10 +12,6 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
- *
- * Changes from Qualcomm Technologies, Inc. are provided under the following license:
- * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
- * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
 package com.android.phone;
@@ -35,8 +31,9 @@ import com.android.phone.settings.fdn.EditPinPreference;
 public class CallBarringDeselectAllPreference extends EditPinPreference {
     private static final String LOG_TAG = "CallBarringDeselectAllPreference";
     private static final boolean DBG = (PhoneGlobals.DBG_LEVEL >= 2);
-    private TimeConsumingPreferenceListener mTcpListener;
-    QtiCallBarringDeselectAllHelper mQtiCallBarringDeselectAllHelper;
+
+    private Phone mPhone;
+    private OnPinEnteredListener mPinListener;
 
     /**
      * CallBarringDeselectAllPreference constructor.
@@ -46,29 +43,36 @@ public class CallBarringDeselectAllPreference extends EditPinPreference {
      */
     public CallBarringDeselectAllPreference(Context context, AttributeSet attrs) {
         super(context, attrs);
-        mQtiCallBarringDeselectAllHelper =
-            new QtiCallBarringDeselectAllHelper(CallBarringDeselectAllPreference.this);
     }
 
-    public void deInit() {
-        mQtiCallBarringDeselectAllHelper.deInit();
-        mQtiCallBarringDeselectAllHelper = null;
+    /**
+     * Sets the Phone instance associated with this preference.
+     *
+     * This ensures the correct subscription is used for call barring operations
+     * in multi-SIM scenarios.
+     *
+     * @param phone The Phone instance associated with the current settings screen.
+     */
+    public void setPhone(Phone phone) {
+        this.mPhone = phone;
     }
 
-    public void init(TimeConsumingPreferenceListener listener, Phone phone) {
-        mTcpListener = listener;
-        if(mQtiCallBarringDeselectAllHelper != null) {
-            mQtiCallBarringDeselectAllHelper.init(phone);
-        }
+    @Override
+    public void setOnPinEnteredListener(OnPinEnteredListener listener) {
+        super.setOnPinEnteredListener(listener);
+        mPinListener = listener;
     }
 
     @Override
     protected void showDialog(Bundle state) {
-        if (mTcpListener instanceof GsmUmtsCallBarringOptions) {
-           if (!((GsmUmtsCallBarringOptions)mTcpListener).getIsPasswordRequiredOverIms()) {
-                ((GsmUmtsCallBarringOptions)mTcpListener).disableAllBarringWithPassword("");
-                return;
+        // If mPhone is null, we cannot determine if a password is required. To be safe,
+        // we assume a password is required and proceed to show the dialog.
+        if (mPhone != null
+                && !PhoneUtils.requiresPasswordForCallBarring(mPhone.getSubId())) {
+            if (mPinListener != null) {
+                mPinListener.onPinEntered(this, true);
             }
+            return;
         }
         setDialogMessage(getContext().getString(R.string.messageCallBarring));
         super.showDialog(state);

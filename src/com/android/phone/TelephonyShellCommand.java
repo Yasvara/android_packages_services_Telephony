@@ -26,6 +26,7 @@ import static java.util.Map.entry;
 import android.Manifest;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.app.ActivityManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.net.Uri;
@@ -44,9 +45,6 @@ import android.telephony.TelephonyManager;
 import android.telephony.TelephonyRegistryManager;
 import android.telephony.emergency.EmergencyNumber;
 import android.telephony.ims.ImsException;
-// QTI_BEGIN: 2022-12-27: Telephony: Add option to toggle C_IWLAN from ADB
-import android.telephony.ims.ImsMmTelManager;
-// QTI_END: 2022-12-27: Telephony: Add option to toggle C_IWLAN from ADB
 import android.telephony.ims.RcsContactUceCapability;
 import android.telephony.ims.feature.ImsFeature;
 import android.text.TextUtils;
@@ -105,9 +103,6 @@ public class TelephonyShellCommand extends BasicShellCommandHandler {
     private static final String UNATTENDED_REBOOT = "unattended-reboot";
     private static final String CARRIER_CONFIG_SUBCOMMAND = "cc";
     private static final String DATA_TEST_MODE = "data";
-// QTI_BEGIN: 2022-12-27: Telephony: Add option to toggle C_IWLAN from ADB
-    private static final String BACKUP_CALLING = "ciwlan";
-// QTI_END: 2022-12-27: Telephony: Add option to toggle C_IWLAN from ADB
     private static final String ENABLE = "enable";
     private static final String DISABLE = "disable";
     private static final String QUERY = "query";
@@ -116,6 +111,10 @@ public class TelephonyShellCommand extends BasicShellCommandHandler {
             "set-carrier-service-package-override";
     private static final String CLEAR_CARRIER_SERVICE_PACKAGE_OVERRIDE =
             "clear-carrier-service-package-override";
+    private static final String SET_CARRIER_PRIVILEGE_SEGMENTS_OVERRIDE =
+            "set-carrier-privilege-segments-override";
+    private static final String CLEAR_CARRIER_PRIVILEGE_SEGMENTS_OVERRIDE =
+            "clear-carrier-privilege-segments-override";
     private final String QUOTES = "\"";
 
     private static final String CALL_COMPOSER_TEST_MODE = "test-mode";
@@ -399,10 +398,6 @@ public class TelephonyShellCommand extends BasicShellCommandHandler {
             }
             case DATA_TEST_MODE:
                 return handleDataTestModeCommand();
-// QTI_BEGIN: 2022-12-27: Telephony: Add option to toggle C_IWLAN from ADB
-            case BACKUP_CALLING:
-                return handleBackupCallingCommand();
-// QTI_END: 2022-12-27: Telephony: Add option to toggle C_IWLAN from ADB
             case END_BLOCK_SUPPRESSION:
                 return handleEndBlockSuppressionCommand();
             case GBA_SUBCOMMAND:
@@ -444,6 +439,10 @@ public class TelephonyShellCommand extends BasicShellCommandHandler {
                 return setCarrierServicePackageOverride();
             case CLEAR_CARRIER_SERVICE_PACKAGE_OVERRIDE:
                 return clearCarrierServicePackageOverride();
+            case SET_CARRIER_PRIVILEGE_SEGMENTS_OVERRIDE:
+                return setCarrierPrivilegeSegmentsOverride();
+            case CLEAR_CARRIER_PRIVILEGE_SEGMENTS_OVERRIDE:
+                return clearCarrierPrivilegeSegmentsOverride();
             case DOMAIN_SELECTION_SUBCOMMAND:
                 return handleDomainSelectionCommand();
             case SET_SATELLITE_SERVICE_PACKAGE_NAME:
@@ -543,6 +542,10 @@ public class TelephonyShellCommand extends BasicShellCommandHandler {
         pw.println("    Prepare for unattended reboot.");
         pw.println("  has-carrier-privileges [package]");
         pw.println("    Query carrier privilege status for a package. Prints true or false.");
+        pw.println("  set-carrier-privilege-segments-override [-s SUB_ID] PACKAGE SEGMENTS");
+        pw.println("    Override carrier privilege segments for a package (e.g. 1,2).");
+        pw.println("  clear-carrier-privilege-segments-override [-s SUB_ID]");
+        pw.println("    Clear carrier privilege segments override.");
         pw.println("  get-allowed-network-types-for-users");
         pw.println("    Get the Allowed Network Types.");
         pw.println("  set-allowed-network-types-for-users");
@@ -734,16 +737,6 @@ public class TelephonyShellCommand extends BasicShellCommandHandler {
         pw.println("  data disable: disable mobile data connectivity");
     }
 
-// QTI_BEGIN: 2022-12-27: Telephony: Add option to toggle C_IWLAN from ADB
-    private void onHelpBackupCalling() {
-        PrintWriter pw = getOutPrintWriter();
-        pw.println("Backup calling commands:");
-        pw.println("  enable/disable [-s SLOT_ID]: enable/disable backup calling");
-        pw.println("  -s: the slotId to perform the action on. If not provided, the slotId of the"
-                + " DDS will be used.");
-    }
-
-// QTI_END: 2022-12-27: Telephony: Add option to toggle C_IWLAN from ADB
     private void onHelpEmergencyNumber() {
         PrintWriter pw = getOutPrintWriter();
         pw.println("Emergency Number Test Mode Commands:");
@@ -891,11 +884,13 @@ public class TelephonyShellCommand extends BasicShellCommandHandler {
     private void onHelpRadio() {
         PrintWriter pw = getOutPrintWriter();
         pw.println("Radio Commands:");
-        pw.println("  radio set-modem-service [-s SERVICE_NAME]");
+        pw.println("  radio set-modem-service [-s SERVICE_NAME] [--user USER_ID]");
         pw.println("    Sets the class name of modem service defined in SERVICE_NAME");
         pw.println("    to be the bound. Options are:");
         pw.println("      -s: the service name that the modem service should be bound for.");
         pw.println("          If no option is specified, it will bind to the default.");
+        pw.println("      --user: target user ID (if omitted or 'current', defaults to");
+        pw.println("              current user).");
         pw.println("  radio get-modem-service");
         pw.println("    Gets the service name of the currently defined modem service.");
         pw.println("    If it is binding to default, 'default' returns.");
@@ -1074,48 +1069,6 @@ public class TelephonyShellCommand extends BasicShellCommandHandler {
         return 0;
     }
 
-// QTI_BEGIN: 2022-12-27: Telephony: Add option to toggle C_IWLAN from ADB
-    private int handleBackupCallingCommand() {
-        PrintWriter errPw = getErrPrintWriter();
-        String actionArg = getNextArgRequired();
-        switch (actionArg) {
-            case ENABLE: {
-                return toggleBackupCalling(true);
-            }
-            case DISABLE: {
-                return toggleBackupCalling(false);
-            }
-            default:
-                onHelpBackupCalling();
-                break;
-        }
-        return 0;
-    }
-
-    private int toggleBackupCalling(boolean enable) {
-// QTI_END: 2022-12-27: Telephony: Add option to toggle C_IWLAN from ADB
-// QTI_BEGIN: 2023-04-21: Telephony: Fix DDS not chosen for C_IWLAN terminal command
-        int subId = getDataSubscriptionOrDefault(BACKUP_CALLING);
-// QTI_END: 2023-04-21: Telephony: Fix DDS not chosen for C_IWLAN terminal command
-// QTI_BEGIN: 2022-12-27: Telephony: Add option to toggle C_IWLAN from ADB
-        ImsMmTelManager imsMmTelMgr = getImsMmTelManager(subId);
-        if (imsMmTelMgr == null) {
-            return -1;
-        }
-        try {
-            imsMmTelMgr.setCrossSimCallingEnabled(enable);
-        } catch (ImsException ex) {
-            Log.e(LOG_TAG, "Failed to toggle backup calling", ex);
-            return -1;
-        }
-        return 0;
-    }
-
-    private ImsMmTelManager getImsMmTelManager(int subId) {
-        return ImsMmTelManager.createForSubscriptionId(subId);
-    }
-
-// QTI_END: 2022-12-27: Telephony: Add option to toggle C_IWLAN from ADB
     private int handleEmergencyCallbackModeCommand() {
         PrintWriter errPw = getErrPrintWriter();
         try {
@@ -1810,24 +1763,6 @@ public class TelephonyShellCommand extends BasicShellCommandHandler {
         return slotId;
     }
 
-// QTI_BEGIN: 2023-04-21: Telephony: Fix DDS not chosen for C_IWLAN terminal command
-    private int getDataSubscriptionOrDefault(String cmd) {
-        int dds = SubscriptionManager.getDefaultDataSubscriptionId();
-        String opt = getNextOption();
-        if (opt != null && opt.equals("-s")) {
-            try {
-                int slotId = Integer.parseInt(getNextArgRequired());
-                return SubscriptionManager.getSubscriptionId(slotId);
-            } catch (NumberFormatException e) {
-                getErrPrintWriter().println(cmd + " requires an integer as a SLOT_ID.");
-                return SubscriptionManager.INVALID_SUBSCRIPTION_ID;
-            }
-        } else {
-            return dds;
-        }
-    }
-
-// QTI_END: 2023-04-21: Telephony: Fix DDS not chosen for C_IWLAN terminal command
     // Parse options related to Carrier Config Commands.
     private CcOptionParseResult parseCcOptions(String tag, boolean allowOptionPersistent) {
         PrintWriter errPw = getErrPrintWriter();
@@ -3396,6 +3331,7 @@ public class TelephonyShellCommand extends BasicShellCommandHandler {
     private int handleRadioSetModemServiceCommand() {
         PrintWriter errPw = getErrPrintWriter();
         String serviceName = null;
+        int userId = UserHandle.USER_CURRENT;
 
         String opt;
         while ((opt = getNextOption()) != null) {
@@ -3404,19 +3340,34 @@ public class TelephonyShellCommand extends BasicShellCommandHandler {
                     serviceName = getNextArgRequired();
                     break;
                 }
+                case "--user": {
+                    try {
+                        userId = UserHandle.parseUserArg(getNextArgRequired());
+                    } catch (IllegalArgumentException e) {
+                        errPw.println("Invalid user ID");
+                        return -1;
+                    }
+                    break;
+                }
             }
         }
 
+        if (userId == UserHandle.USER_CURRENT) {
+            userId = ActivityManager.getCurrentUser();
+        }
+
         try {
-            boolean result = mInterface.setModemService(serviceName);
+            boolean result = mInterface.setModemService(serviceName, userId);
             if (VDBG) {
                 Log.v(LOG_TAG,
-                        "RadioSetModemService " + serviceName + ", result = " + result);
+                        "RadioSetModemService " + serviceName + " for user " + userId
+                                + ", result = " + result);
             }
             getOutPrintWriter().println(result);
         } catch (RemoteException e) {
             Log.w(LOG_TAG,
-                    "RadioSetModemService: " + serviceName + ", error = " + e.getMessage());
+                    "RadioSetModemService: " + serviceName + " for user " + userId
+                            + ", error = " + e.getMessage());
             errPw.println("Exception: " + e.getMessage());
             return -1;
         }
@@ -4699,6 +4650,140 @@ public class TelephonyShellCommand extends BasicShellCommandHandler {
                     "clear-carrier-service-package-override -s "
                             + subId
                             + ", error"
+                            + e.getMessage());
+            errPw.println("Exception: " + e.getMessage());
+            return -1;
+        }
+        return 0;
+    }
+
+    // set-carrier-privilege-segments-override
+    private int setCarrierPrivilegeSegmentsOverride() {
+        if (!checkShellUid()) {
+            return -1;
+        }
+
+        PrintWriter errPw = getErrPrintWriter();
+        int subId = SubscriptionManager.getDefaultSubscriptionId();
+
+        String opt;
+        while ((opt = getNextOption()) != null) {
+            switch (opt) {
+                case "-s" -> {
+                    try {
+                        subId = Integer.parseInt(getNextArgRequired());
+                    } catch (NumberFormatException e) {
+                        errPw.println(
+                                "set-carrier-privilege-segments-override requires an integer"
+                                        + " as a subscription ID.");
+                        return -1;
+                    }
+                }
+            }
+        }
+
+        String packageName = getNextArg();
+        if (packageName == null) {
+            errPw.println(
+                    "set-carrier-privilege-segments-override requires an override package name.");
+            return -1;
+        }
+
+        String segmentsStr = getNextArg();
+        if (segmentsStr == null) {
+            errPw.println(
+                    "set-carrier-privilege-segments-override requires segment list.");
+            return -1;
+        }
+
+        int[] segments;
+        try {
+            segments = Arrays.stream(segmentsStr.split(","))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .mapToInt(Integer::parseInt)
+                    .toArray();
+        } catch (NumberFormatException e) {
+            errPw.println("Invalid segments format: " + segmentsStr);
+            return -1;
+        }
+
+        try {
+            Phone phone = PhoneFactory.getPhone(SubscriptionManager.getPhoneId(subId));
+            if (phone == null || phone.getCarrierPrivilegesTracker() == null) {
+                errPw.println("No CPT found for subId: " + subId);
+                return -1;
+            }
+            phone.getCarrierPrivilegesTracker().setTestOverrideCarrierPrivilegeSegments(
+                    packageName, segments);
+
+            if (VDBG) {
+                Log.v(
+                        LOG_TAG,
+                        "set-carrier-privilege-segments-override -s "
+                                + subId
+                                + " "
+                                + packageName
+                                + " "
+                                + segmentsStr);
+            }
+        } catch (Exception e) {
+            Log.w(
+                    LOG_TAG,
+                    "set-carrier-privilege-segments-override -s "
+                            + subId
+                            + " "
+                            + packageName
+                            + ", error "
+                            + e.getMessage());
+            errPw.println("Exception: " + e.getMessage());
+            return -1;
+        }
+        return 0;
+    }
+
+    // clear-carrier-privilege-segments-override
+    private int clearCarrierPrivilegeSegmentsOverride() {
+        if (!checkShellUid()) {
+            return -1;
+        }
+
+        PrintWriter errPw = getErrPrintWriter();
+        int subId = SubscriptionManager.getDefaultSubscriptionId();
+
+        String opt;
+        while ((opt = getNextOption()) != null) {
+            switch (opt) {
+                case "-s" -> {
+                    try {
+                        subId = Integer.parseInt(getNextArgRequired());
+                    } catch (NumberFormatException e) {
+                        errPw.println(
+                                "clear-carrier-privilege-segments-override requires an integer"
+                                        + " as a subscription ID.");
+                        return -1;
+                    }
+                }
+            }
+        }
+
+        try {
+            Phone phone = PhoneFactory.getPhone(SubscriptionManager.getPhoneId(subId));
+            if (phone == null || phone.getCarrierPrivilegesTracker() == null) {
+                errPw.println("No CPT found for subId: " + subId);
+                return -1;
+            }
+            phone.getCarrierPrivilegesTracker().clearTestOverrideCarrierPrivilegeSegments();
+
+            if (VDBG) {
+                Log.v(LOG_TAG, "clear-carrier-privilege-segments-override -s " + subId);
+            }
+        } catch (Exception e) {
+            Log.w(
+                    LOG_TAG,
+                    "clear-carrier-privilege-segments-override -s "
+                            + subId
+                            + ", error "
                             + e.getMessage());
             errPw.println("Exception: " + e.getMessage());
             return -1;

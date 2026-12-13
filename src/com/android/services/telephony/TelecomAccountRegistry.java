@@ -12,12 +12,6 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
-// QTI_BEGIN: 2026-02-04: Telephony: FR114115 Dialer Enhancements
- *
- * Changes from Qualcomm Technologies, Inc. are provided under the following license:
- * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
- * SPDX-License-Identifier: BSD-3-Clause-Clear
-// QTI_END: 2026-02-04: Telephony: FR114115 Dialer Enhancements
  */
 
 package com.android.services.telephony;
@@ -44,15 +38,10 @@ import android.os.Handler;
 import android.os.HandlerExecutor;
 import android.os.HandlerThread;
 import android.os.Looper;
-// QTI_BEGIN: 2022-05-10: Telephony: Fix incoming call issue after SS to DSDS transition
-import android.os.Message;
-// QTI_END: 2022-05-10: Telephony: Fix incoming call issue after SS to DSDS transition
 import android.os.PersistableBundle;
 import android.os.SystemProperties;
 import android.os.UserHandle;
-// QTI_BEGIN: 2018-02-22: Telephony: Fixes related to manul provisioning
 import android.provider.Settings;
-// QTI_END: 2018-02-22: Telephony: Fixes related to manul provisioning
 import android.provider.Telephony;
 import android.telecom.PhoneAccount;
 import android.telecom.PhoneAccountHandle;
@@ -74,46 +63,26 @@ import android.telephony.ims.feature.MmTelFeature;
 import android.telephony.ims.stub.ImsRegistrationImplBase;
 import android.text.TextUtils;
 
-// QTI_BEGIN: 2020-08-10: Telephony: IMS: Fix 4g conference call option not seen at times.
-import com.android.ims.FeatureConnector;
-// QTI_END: 2020-08-10: Telephony: IMS: Fix 4g conference call option not seen at times.
 import com.android.ims.ImsManager;
+import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.telephony.ExponentialBackoff;
 import com.android.internal.telephony.Phone;
-// QTI_BEGIN: 2022-05-10: Telephony: Fix incoming call issue after SS to DSDS transition
-import com.android.internal.telephony.PhoneConfigurationManager;
-// QTI_END: 2022-05-10: Telephony: Fix incoming call issue after SS to DSDS transition
-// QTI_BEGIN: 2018-06-13: Telephony: MSIM: Emergency account handle support
-import com.android.internal.telephony.PhoneConstants;
-// QTI_END: 2018-06-13: Telephony: MSIM: Emergency account handle support
 import com.android.internal.telephony.PhoneFactory;
-// QTI_BEGIN: 2021-07-19: Telephony: MSIM: Fix for default voice subscription change
-import com.android.internal.telephony.RIL;
-// QTI_END: 2021-07-19: Telephony: MSIM: Fix for default voice subscription change
-// QTI_BEGIN: 2022-01-17: Telephony: IMS : Add logic for RTT UPON REQUEST upgrade button in e911 simless calls
-import com.android.internal.telephony.util.QtiImsUtils;
-// QTI_END: 2022-01-17: Telephony: IMS : Add logic for RTT UPON REQUEST upgrade button in e911 simless calls
+import com.android.internal.telephony.ServiceStateTracker;
 import com.android.internal.telephony.SimultaneousCallingTracker;
 import com.android.internal.telephony.flags.Flags;
 import com.android.internal.telephony.subscription.SubscriptionManagerService;
 import com.android.phone.PhoneGlobals;
 import com.android.phone.PhoneInterfaceManager;
 import com.android.phone.PhoneUtils;
-import com.android.phone.QtiPhoneUtilsHelper;
 import com.android.phone.R;
 import com.android.telephony.Rlog;
 
 import java.util.Arrays;
-// QTI_BEGIN: 2018-02-22: Telephony: Fixes related to manul provisioning
-import java.util.Iterator;
-// QTI_END: 2018-02-22: Telephony: Fixes related to manul provisioning
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
-// QTI_BEGIN: 2023-07-20: Telephony: Replace SIM PhoneAccounts when the associated UserHandle changes
-import java.util.Objects;
-// QTI_END: 2023-07-20: Telephony: Replace SIM PhoneAccounts when the associated UserHandle changes
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -169,38 +138,16 @@ public class TelecomAccountRegistry {
     private static final String EXTRA_SUPPORTS_VIDEO_CALLING_FALLBACK =
             "android.telecom.extra.SUPPORTS_VIDEO_CALLING_FALLBACK";
 
-    private Handler mHandler;
+    private final Handler mHandler;
 
-// QTI_BEGIN: 2018-02-22: Telephony: Fixes related to manul provisioning
-    // Flag which decides whether SIM should power down due to APM,
-    private static final String APM_SIM_NOT_PWDN_PROPERTY = "persist.vendor.radio.apm_sim_not_pwdn";
-
-// QTI_END: 2018-02-22: Telephony: Fixes related to manul provisioning
-// QTI_BEGIN: 2023-01-18: Telephony: IMS : Move RTT downgrade and upgrade logic completely to AOSP.
-    /**
-    * Rtt downgrade supported key to fetch the current status of carrier or the stored cache of
-    * previous sim
-    */
-    private static final String RTT_DOWNGRADE_SUPPORTED =
-            "simless_rtt_downgrade_supported";
-
-    private static final int RTT_DOWNGRADE_NOT_SUPPORTED = 0;
-
-// QTI_END: 2023-01-18: Telephony: IMS : Move RTT downgrade and upgrade logic completely to AOSP.
-// QTI_BEGIN: 2018-02-22: Telephony: Fixes related to manul provisioning
-    private enum Count {
-        ZERO,
-        ONE,
-        TWO
-    }
-
-// QTI_END: 2018-02-22: Telephony: Fixes related to manul provisioning
     final class AccountEntry implements PstnPhoneCapabilitiesNotifier.Listener {
         private final Phone mPhone;
         private PhoneAccount mAccount;
         private SimultaneousCallingTracker mSCT;
+        private final PstnIncomingCallNotifier mIncomingCallNotifier;
         private final PstnPhoneCapabilitiesNotifier mPhoneCapabilitiesNotifier;
-        private boolean mIsEmergency;
+        @VisibleForTesting
+        boolean mIsEmergency;
         private boolean mIsRttCapable;
         private boolean mIsCallComposerCapable;
         private boolean mIsAdhocConfCapable;
@@ -221,12 +168,6 @@ public class TelecomAccountRegistry {
         private boolean mIsManageImsConferenceCallSupported;
         private boolean mIsUsingSimCallManager;
         private boolean mIsShowPreciseFailedCause;
-// QTI_BEGIN: 2020-08-10: Telephony: IMS: Fix 4g conference call option not seen at times.
-        private final FeatureConnector<ImsManager> mImsManagerConnector;
-// QTI_END: 2020-08-10: Telephony: IMS: Fix 4g conference call option not seen at times.
-// QTI_BEGIN: 2023-07-20: Telephony: Fix subid matching for PhoneAccounts
-        private int mSubId;
-// QTI_END: 2023-07-20: Telephony: Fix subid matching for PhoneAccounts
         private Set<Integer> mSimultaneousCallSupportedSubIds;
 
         AccountEntry(Phone phone, boolean isEmergency, boolean isTest) {
@@ -238,27 +179,10 @@ public class TelecomAccountRegistry {
             mSimultaneousCallSupportedSubIds =
                     mSCT.getSubIdsSupportingSimultaneousCalling(mPhone.getSubId());
             mAccount = registerPstnPhoneAccount(isEmergency, isTest);
-// QTI_BEGIN: 2023-07-20: Telephony: Fix subid matching for PhoneAccounts
-            mSubId = getSubId();
-            Log.i(this, "Registered phoneAccount: %s with handle: %s, subId: %d",
-                    mAccount, mAccount.getAccountHandle(), mSubId);
-// QTI_END: 2023-07-20: Telephony: Fix subid matching for PhoneAccounts
-            mPhoneCapabilitiesNotifier = new PstnPhoneCapabilitiesNotifier((Phone) mPhone,
-                    this);
-            mImsManagerConnector = ImsManager.getConnector(
-                mPhone.getContext(), mPhone.getPhoneId(), "TelecomAccountRegistry",
-                new FeatureConnector.Listener<ImsManager>() {
-                    @Override
-                    public void connectionReady(ImsManager manager, int subId){
-                        registerImsRegistrationCallback();
-                    }
-                    @Override
-                    public void connectionUnavailable(int reason) {
-                        unregisterImsRegistrationCallback();
-                    }
-// QTI_BEGIN: 2020-11-22: Telephony: IMS: Fix phone process crash
-                }, mPhone.getContext().getMainExecutor());
-// QTI_END: 2020-11-22: Telephony: IMS: Fix phone process crash
+            Log.i(this, "Registered phoneAccount: %s with handle: %s",
+                    mAccount, mAccount.getAccountHandle());
+            mIncomingCallNotifier = new PstnIncomingCallNotifier((Phone) mPhone);
+            mPhoneCapabilitiesNotifier = new PstnPhoneCapabilitiesNotifier((Phone) mPhone, this);
 
             if (mIsTestAccount || isEmergency) {
                 // For test and emergency entries, there is no sub ID that can be assigned, so do
@@ -304,9 +228,7 @@ public class TelecomAccountRegistry {
                     updateAdhocConfCapability(false);
                 }
             };
-// QTI_BEGIN: 2020-08-10: Telephony: IMS: Fix 4g conference call option not seen at times.
-            mImsManagerConnector.connect();
-// QTI_END: 2020-08-10: Telephony: IMS: Fix 4g conference call option not seen at times.
+            registerImsRegistrationCallback();
 
             //Register SimultaneousCallingTracker listener:
             mSimultaneousCallingTrackerListener = new SimultaneousCallingTracker.Listener() {
@@ -323,27 +245,21 @@ public class TelecomAccountRegistry {
         }
 
         void teardown() {
+            mIncomingCallNotifier.teardown();
             mPhoneCapabilitiesNotifier.teardown();
-// QTI_BEGIN: 2020-08-10: Telephony: IMS: Fix 4g conference call option not seen at times.
-            if (mMmTelManager != null && mMmtelCapabilityCallback != null) {
-                mMmTelManager.unregisterMmTelCapabilityCallback(mMmtelCapabilityCallback);
-// QTI_END: 2020-08-10: Telephony: IMS: Fix 4g conference call option not seen at times.
+            if (mMmTelManager != null) {
+                if (mMmtelCapabilityCallback != null) {
+                    mMmTelManager.unregisterMmTelCapabilityCallback(mMmtelCapabilityCallback);
+                }
+
+                if (mImsRegistrationCallback != null) {
+                    mMmTelManager.unregisterImsRegistrationCallback(mImsRegistrationCallback);
+                }
             }
             SimultaneousCallingTracker.getInstance()
                     .removeListener(mSimultaneousCallingTrackerListener);
-// QTI_BEGIN: 2020-08-10: Telephony: IMS: Fix 4g conference call option not seen at times.
-            mImsManagerConnector.disconnect();
-// QTI_END: 2020-08-10: Telephony: IMS: Fix 4g conference call option not seen at times.
         }
 
-// QTI_BEGIN: 2023-07-20: Telephony: Fix subid matching for PhoneAccounts
-        private boolean isSameSubId(SubscriptionInfo subInfo) {
-            return mSubId == subInfo.getSubscriptionId();
-// QTI_END: 2023-07-20: Telephony: Fix subid matching for PhoneAccounts
-// QTI_BEGIN: 2021-10-29: Telephony: Fix phone account isn't associated
-        }
-
-// QTI_END: 2021-10-29: Telephony: Fix phone account isn't associated
         private void registerMmTelCapabilityCallback() {
             if (mMmTelManager == null || mMmtelCapabilityCallback == null) {
                 // The subscription id associated with this account is invalid or not associated
@@ -352,7 +268,8 @@ public class TelecomAccountRegistry {
             }
 
             try {
-                mMmTelManager.registerMmTelCapabilityCallback(mContext.getMainExecutor(),
+                mMmTelManager.registerMmTelCapabilityCallback(
+                        new HandlerExecutor(mHandler),
                         mMmtelCapabilityCallback);
             } catch (ImsException e) {
                 Log.w(this, "registerMmTelCapabilityCallback: registration failed, no ImsService"
@@ -371,11 +288,9 @@ public class TelecomAccountRegistry {
             }
 
             try {
-                mMmTelManager.registerImsRegistrationCallback(mContext.getMainExecutor(),
+                mMmTelManager.registerImsRegistrationCallback(
+                        new HandlerExecutor(mHandler),
                         mImsRegistrationCallback);
-// QTI_BEGIN: 2020-08-10: Telephony: IMS: Fix 4g conference call option not seen at times.
-                Log.v(this, "registerImsRegistrationCallback: registration success");
-// QTI_END: 2020-08-10: Telephony: IMS: Fix 4g conference call option not seen at times.
             } catch (ImsException e) {
                 Log.w(this, "registerImsRegistrationCallback: registration failed, no ImsService"
                         + " available. Exception: " + e.getMessage());
@@ -387,25 +302,6 @@ public class TelecomAccountRegistry {
             }
         }
 
-// QTI_BEGIN: 2020-08-10: Telephony: IMS: Fix 4g conference call option not seen at times.
-        private void unregisterImsRegistrationCallback() {
-            if (mMmTelManager == null || mImsRegistrationCallback == null) {
-                return;
-            }
-            mMmTelManager.unregisterImsRegistrationCallback(mImsRegistrationCallback);
-        }
-
-// QTI_END: 2020-08-10: Telephony: IMS: Fix 4g conference call option not seen at times.
-// QTI_BEGIN: 2023-07-20: Telephony: Replace SIM PhoneAccounts when the associated UserHandle changes
-        // UserHandle associated with a subiscription can change after PhoneAccount was created.
-        // Check if the account is having same UserHandle as the sub.
-        private boolean isSameUserHandle() {
-            UserHandle accountUserHandle = (getPhoneAccountHandle() != null) ?
-                    getPhoneAccountHandle().getUserHandle() : null;
-            return Objects.equals(accountUserHandle, mPhone.getUserHandle());
-        }
-
-// QTI_END: 2023-07-20: Telephony: Replace SIM PhoneAccounts when the associated UserHandle changes
         /**
          * Trigger re-registration of this account.
          */
@@ -469,13 +365,23 @@ public class TelecomAccountRegistry {
             String subscriberId = mPhone.getSubscriberId();
             int color = PhoneAccount.NO_HIGHLIGHT_COLOR;
             int slotId = SubscriptionManager.INVALID_SIM_SLOT_INDEX;
-            String line1Number = mTelephonyManager.getLine1Number(subId);
-            if (line1Number == null) {
-                line1Number = "";
-            }
-            String subNumber = mPhone.getLine1Number();
-            if (subNumber == null) {
-                subNumber = "";
+            String line1Number;
+            String subNumber;
+            if (Flags.useSubscriptionManagerForPstnPhoneNumber()) {
+                line1Number = mSubscriptionManager.getLastKnownPhoneNumber(subId);
+                if (line1Number == null) {
+                    line1Number = "";
+                }
+                subNumber = line1Number;
+            } else {
+                line1Number = mTelephonyManager.getLine1Number(subId);
+                if (line1Number == null) {
+                    line1Number = "";
+                }
+                subNumber = mPhone.getLine1Number();
+                if (subNumber == null) {
+                    subNumber = "";
+                }
             }
 
             String label = "";
@@ -596,22 +502,18 @@ public class TelecomAccountRegistry {
                 extras.putAll(getPhoneAccountExtras());
             }
 
-            if (Flags.supportLowBatteryAlert()) {
-                extras.putAll(getExtrasForLowBatteryAlert());
-            }
+            extras.putAll(getExtrasForLowBatteryAlert());
 
             if (mIsAdhocConfCapable && isCarrierAdhocConferenceCallSupported()) {
                 // If there is an active conference call, disable adhoc conference capability.
                 if (mTelephonyConnectionService != null
                         && mTelephonyConnectionService.isConferenceActive(phoneAccountHandle)) {
                     capabilities &= ~PhoneAccount.CAPABILITY_ADHOC_CONFERENCE_CALLING;
-                    mIsAdhocConfCapable = false;
                 } else {
                     capabilities |= PhoneAccount.CAPABILITY_ADHOC_CONFERENCE_CALLING;
                 }
             } else {
                 capabilities &= ~PhoneAccount.CAPABILITY_ADHOC_CONFERENCE_CALLING;
-                mIsAdhocConfCapable = false;
             }
 
             final boolean isHandoverFromSupported = mContext.getResources().getBoolean(
@@ -707,8 +609,14 @@ public class TelecomAccountRegistry {
 
             Set <PhoneAccountHandle> simultaneousCallingHandles =
                     mSimultaneousCallSupportedSubIds.stream()
-                            .map(subscriptionId -> PhoneUtils.makePstnPhoneAccountHandleWithId(
-                                    String.valueOf(subscriptionId), userToRegister))
+                            .map(subscriptionId -> {
+                                Phone p = PhoneFactory.getPhone(
+                                        SubscriptionManager.getPhoneId(subscriptionId));
+                                UserHandle userHandle = p != null
+                                        ? p.getUserHandle() : userToRegister;
+                                return PhoneUtils.makePstnPhoneAccountHandleWithId(
+                                        String.valueOf(subscriptionId), userHandle);
+                            })
                             .collect(Collectors.toSet());
             accountBuilder.setSimultaneousCallingRestriction(simultaneousCallingHandles);
 
@@ -987,17 +895,10 @@ public class TelecomAccountRegistry {
          * Determines from carrier config whether changing an RTT call to audio-only is supported.
          */
         private boolean isCarrierRttDowngradeToAudioSupported() {
-            /**
-             * We can return the current cached value for both sim and simless case
-             * when the device has sim, cached value will have the current value
-             * for simless case, it will have the previous sub's config value, but in simless only
-             * emergency call is supported, it's assumend this API will be called for emergency
-             * RTT only.
-             */
-            int simLessRttDowngradeSupported = Settings.Secure.getInt(
-                    mContext.getContentResolver(), RTT_DOWNGRADE_SUPPORTED +
-                    convertRttPhoneId(mPhone.getPhoneId()), RTT_DOWNGRADE_NOT_SUPPORTED);
-            return simLessRttDowngradeSupported != RTT_DOWNGRADE_NOT_SUPPORTED;
+            PersistableBundle b =
+                    PhoneGlobals.getInstance().getCarrierConfigForSubId(mPhone.getSubId());
+            if (b == null) return false;
+            return b.getBoolean(CarrierConfigManager.KEY_RTT_DOWNGRADE_SUPPORTED_BOOL);
         }
 
         /**
@@ -1075,6 +976,7 @@ public class TelecomAccountRegistry {
          */
         @Override
         public void onVideoCapabilitiesChanged(boolean isVideoCapable) {
+            mIsVideoCapable = isVideoCapable;
             synchronized (mAccountsLock) {
                 if (!mAccounts.contains(this)) {
                     // Account has already been torn down, don't try to register it again.
@@ -1083,12 +985,7 @@ public class TelecomAccountRegistry {
                     // time we get here, the original phone account could have been torn down.
                     return;
                 }
-// QTI_BEGIN: 2021-11-21: Telephony: Remove the redundant RTT check code
-                if (isVideoCapable != mIsVideoCapable) {
-                    mIsVideoCapable = isVideoCapable;
-                    mAccount = registerPstnPhoneAccount(mIsEmergency, mIsTestAccount);
-                }
-// QTI_END: 2021-11-21: Telephony: Remove the redundant RTT check code
+                mAccount = registerPstnPhoneAccount(mIsEmergency, mIsTestAccount);
             }
         }
 
@@ -1221,7 +1118,8 @@ public class TelecomAccountRegistry {
          * Determines whether RTT is supported given the current state of the
          * device.
          */
-        private boolean isRttCurrentlySupported() {
+        @VisibleForTesting
+        boolean isRttCurrentlySupported() {
             // First check the emergency case -- if it's supported and turned on,
             // we want to present RTT as available on the emergency-only phone account
             if (mIsEmergency) {
@@ -1235,21 +1133,26 @@ public class TelecomAccountRegistry {
                     return false;
                 }
                 // Next check whether we're in or near a country that supports it
-                String country =
-                        mPhone.getServiceStateTracker().getLocaleTracker()
-                                .getLastKnownCountryIso().toLowerCase(Locale.ROOT);
+                String country = "";
+                try {
+                    ServiceStateTracker sst = mPhone.getServiceStateTracker();
+                    if (sst != null && sst.getLocaleTracker() != null) {
+                        country =
+                                sst.getLocaleTracker()
+                                        .getLastKnownCountryIso()
+                                        .toLowerCase(Locale.ROOT);
+                    }
+                } catch (RuntimeException e) {
+                    // Defensive catch for potential runtime exceptions due to async
+                    // initialization races.
+                    Log.e(this, e, "isRttCurrentlySupported: error getting country");
+                }
 
                 String[] supportedCountries = mContext.getResources().getStringArray(
                         R.array.config_simless_emergency_rtt_supported_countries);
-// QTI_BEGIN: 2022-01-17: Telephony: IMS : Add logic for RTT UPON REQUEST upgrade button in e911 simless calls
-                if ((supportedCountries == null || Arrays.stream(supportedCountries).noneMatch(
-// QTI_END: 2022-01-17: Telephony: IMS : Add logic for RTT UPON REQUEST upgrade button in e911 simless calls
-// QTI_BEGIN: 2023-02-28: Telephony: IMS : Fix the simless RTT Upgrade condition.
-                        Predicate.isEqual(country))) || !(QtiImsUtils.isSimLessRttSupported(
-// QTI_END: 2023-02-28: Telephony: IMS : Fix the simless RTT Upgrade condition.
-// QTI_BEGIN: 2023-01-18: Telephony: IMS : Move RTT downgrade and upgrade logic completely to AOSP.
-                        mPhone.getPhoneId(), mPhone.getContext()) && isUserRttSettingOn())) {
-// QTI_END: 2023-01-18: Telephony: IMS : Move RTT downgrade and upgrade logic completely to AOSP.
+                if (TextUtils.isEmpty(country) || supportedCountries == null
+                        || Arrays.stream(supportedCountries).noneMatch(
+                        Predicate.isEqual(country))) {
                     Log.i(this, "isRttCurrentlySupported -- emergency acct and"
                             + " not supported in this country: " + country);
                     return false;
@@ -1264,17 +1167,10 @@ public class TelecomAccountRegistry {
                 .phoneMgr;
             boolean isRttSupported = (phoneMgr != null) ?
                 phoneMgr.isRttEnabled(mPhone.getSubId()) : false;
-// QTI_BEGIN: 2021-04-12: Telephony: IMS: Remove RTT capability if RTT user setting is OFF.
-            boolean isUserRttSettingOn = isUserRttSettingOn();
-// QTI_END: 2021-04-12: Telephony: IMS: Remove RTT capability if RTT user setting is OFF.
 
             boolean isRoaming = mTelephonyManager.isNetworkRoaming(mPhone.getSubId());
             boolean isOnWfc = mPhone.getImsRegistrationTech()
-// QTI_BEGIN: 2023-06-14: Telephony: Support place RTT call when C_IWLAN is registered
-                    == ImsRegistrationImplBase.REGISTRATION_TECH_IWLAN
-                    ||  mPhone.getImsRegistrationTech()
-                    == ImsRegistrationImplBase.REGISTRATION_TECH_CROSS_SIM;
-// QTI_END: 2023-06-14: Telephony: Support place RTT call when C_IWLAN is registered
+                    == ImsRegistrationImplBase.REGISTRATION_TECH_IWLAN;
             boolean alwaysAllowWhileRoaming = isCarrierAllowRttWhenRoaming();
 
             boolean shouldDisableBecauseRoamingOffWfc =
@@ -1283,25 +1179,11 @@ public class TelecomAccountRegistry {
             Log.i(this, "isRttCurrentlySupported -- regular acct,"
                     + " hasVoiceAvailability: " + hasVoiceAvailability + "\n"
                     + " isRttSupported: " + isRttSupported + "\n"
-// QTI_BEGIN: 2021-04-12: Telephony: IMS: Remove RTT capability if RTT user setting is OFF.
-                    + " isUserRttSettingOn: " + isUserRttSettingOn + "\n"
-// QTI_END: 2021-04-12: Telephony: IMS: Remove RTT capability if RTT user setting is OFF.
                     + " alwaysAllowWhileRoaming: " + alwaysAllowWhileRoaming + "\n"
                     + " isRoaming: " + isRoaming + "\n"
                     + " isOnWfc: " + isOnWfc + "\n");
 
-// QTI_BEGIN: 2021-04-12: Telephony: IMS: Remove RTT capability if RTT user setting is OFF.
-            return hasVoiceAvailability && isRttSupported && !shouldDisableBecauseRoamingOffWfc
-                    && isUserRttSettingOn;
-        }
-
-        private boolean isUserRttSettingOn() {
-            int rttSetting = Settings.Secure.getInt(
-                    mContext.getContentResolver(),
-                    Settings.Secure.RTT_CALLING_MODE
-                    + convertRttPhoneId(mPhone.getPhoneId()) , 0);
-            return rttSetting != 0;
-// QTI_END: 2021-04-12: Telephony: IMS: Remove RTT capability if RTT user setting is OFF.
+            return hasVoiceAvailability && isRttSupported && !shouldDisableBecauseRoamingOffWfc;
         }
 
         /**
@@ -1393,14 +1275,10 @@ public class TelecomAccountRegistry {
                     MmTelFeature.MmTelCapabilities.CAPABILITY_TYPE_VOICE)
                     || mMmTelManager.isAvailable(
                             ImsRegistrationImplBase.REGISTRATION_TECH_CROSS_SIM,
+                    MmTelFeature.MmTelCapabilities.CAPABILITY_TYPE_VOICE)
+                    || mMmTelManager.isAvailable(ImsRegistrationImplBase.REGISTRATION_TECH_NR,
                     MmTelFeature.MmTelCapabilities.CAPABILITY_TYPE_VOICE);
         }
-// QTI_BEGIN: 2021-10-29: Telephony: Fix phone account isn't associated
-
-        private boolean isSubAccount() {
-            return !(mIsTestAccount || mIsEmergency);
-        }
-// QTI_END: 2021-10-29: Telephony: Fix phone account isn't associated
 
         public Set<Integer> getSimultaneousCallSupportedSubIds() {
             return mSimultaneousCallSupportedSubIds;
@@ -1413,51 +1291,15 @@ public class TelecomAccountRegistry {
         public void onSubscriptionsChanged() {
             if (mSubscriptionListenerState != LISTENER_STATE_REGISTERED) {
                 mRegisterSubscriptionListenerBackoff.stop();
-                mHandlerThread.quitSafely();
             }
             mSubscriptionListenerState = LISTENER_STATE_REGISTERED;
 
-            List<SubscriptionInfo> subList =
-                    mSubscriptionManager.getActiveSubscriptionInfoList();
-
-            boolean isTearingDownNeeded = subList == null;
-
-            isTearingDownNeeded |= hasAnyUserHandleChanged();
-
-            if (!isTearingDownNeeded) {
-                int subAccountCnt = subList.size();
-                synchronized (mAccountsLock) {
-                    subAccountCnt = mAccounts.stream()
-                            .filter(entry -> entry.isSubAccount())
-                            .collect(java.util.stream.Collectors.toList()).size();
-                }
-                isTearingDownNeeded |= subAccountCnt != subList.size();
-                if (!isTearingDownNeeded) {
-                    // Check if it is needed to be torn down for SUB refresh.
-                    for (SubscriptionInfo subInfo : subList) {
-                        isTearingDownNeeded |= !isAccountMatched(subInfo);
-                    }
-                }
-            }
-            if (isTearingDownNeeded) {
-                Log.i(this, "TelecomAccountRegistry: onSubscriptionsChanged - update accounts");
-                if (Flags.rebuildTelecomAccountsAsync()) {
-                    mHandler.post(() -> {
-                        tearDownAccounts();
-                        setupAccounts();
-                    });
-                } else {
-                    tearDownAccounts();
-                    setupAccounts();
-                }
-            } else {
-                Log.i(this, "TelecomAccountRegistry: onSubscriptionsChanged - reregister accounts");
-                synchronized (mAccountsLock) {
-                    for (AccountEntry entry : mAccounts) {
-                        entry.reRegisterPstnPhoneAccount();
-                    }
-                }
-            }
+            // Any time the SubscriptionInfo changes rerun the setup
+            Log.i(this, "TelecomAccountRegistry: onSubscriptionsChanged - update accounts");
+            mHandler.post(() -> {
+                tearDownAccounts();
+                setupAccounts();
+            });
         }
 
         @Override
@@ -1469,15 +1311,10 @@ public class TelecomAccountRegistry {
             // Even though registering the listener failed, we will still try to setup the phone
             // accounts now; the phone instances should already be present and ready, so even if
             // telephony registry is poking along we can still try to setup the phone account.
-            if (Flags.rebuildTelecomAccountsAsync()) {
-                mHandler.post(() -> {
-                    tearDownAccounts();
-                    setupAccounts();
-                });
-            } else {
+            mHandler.post(() -> {
                 tearDownAccounts();
                 setupAccounts();
-            }
+            });
 
             if (mSubscriptionListenerState == LISTENER_STATE_UNREGISTERED) {
                 // Initial registration attempt failed; start exponential backoff.
@@ -1494,13 +1331,8 @@ public class TelecomAccountRegistry {
         @Override
         public void onReceive(Context context, Intent intent) {
             // Perform the operations via a handler so that we don't perform expensive operations
-            // on the main thread while holding up the broadcast. Instead post it on the handler
-            // instantiated on the main looper and using goAsync, allow this to be processed
-            // with an extended timeout (60s for bg broadcast) as a short term fix.
-            // Todo: b/455592276 to investigate a long term solution to move these ops onto a
-            // separate thread instead of the main thread. Doing so has caused several issues
-            // so we need to investigate the current dependencies in order to make a safe
-            // transition.
+            // on the main thread while holding up the broadcast. Instead post it on the background
+            // handler and using goAsync, allow this to be processed with an extended timeout.
             final PendingResult result = goAsync();
             mHandler.post(() -> {
                 try {
@@ -1508,7 +1340,8 @@ public class TelecomAccountRegistry {
                         Log.i(this, "TelecomAccountRegistry: User changed, re-registering phone "
                                 + "accounts.");
 
-                        UserHandle currentUser = intent.getParcelableExtra(Intent.EXTRA_USER);
+                        UserHandle currentUser = intent.getParcelableExtra(Intent.EXTRA_USER,
+                                UserHandle.class);
                         mDoesUserSupportVideoCalling = currentUser == null
                                 ? true : currentUser.isSystem();
 
@@ -1516,8 +1349,7 @@ public class TelecomAccountRegistry {
                         tearDownAccounts();
                         setupAccounts();
                     } else if (CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED.equals(
-                            intent.getAction()) || CarrierConfigManager.ACTION_ESSENTIAL_RECORDS_LOADED.
-                            equals(intent.getAction())) {
+                            intent.getAction())) {
                         Log.i(this, "TelecomAccountRegistry: Carrier-config changed, "
                                 + "checking for phone account updates.");
                         int subId = intent.getIntExtra(SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX,
@@ -1540,11 +1372,6 @@ public class TelecomAccountRegistry {
         public void onReceive(Context context, Intent intent) {
             // Perform the operations via a handler so that we don't perform expensive operations
             // on the main thread and potentially cause an ANR.
-            // Todo: b/455592276 to investigate a long term solution to move these ops onto a
-            // separate thread instead of the main thread. Doing so has caused several issues
-            // so we need to investigate the current dependencies in order to make a safe
-            // transition. Currently, we'll only extend the timer by 2x but that doesn't
-            // necessarily prevent future ANRs and can hold up other broadcasts in the process.
             final PendingResult result = goAsync();
             mHandler.post(() -> {
                 try {
@@ -1608,12 +1435,14 @@ public class TelecomAccountRegistry {
     private List<AccountEntry> mAccounts = new LinkedList<AccountEntry>();
     private final Object mAccountsLock = new Object();
     private int mSubscriptionListenerState = LISTENER_STATE_UNREGISTERED;
-    private int mServiceState = ServiceState.STATE_POWER_OFF;
-    private int mActiveDataSubscriptionId = SubscriptionManager.INVALID_SUBSCRIPTION_ID;
-    private boolean mDoesUserSupportVideoCalling =
+    private volatile int mServiceState = ServiceState.STATE_POWER_OFF;
+    private volatile int mActiveDataSubscriptionId = SubscriptionManager.INVALID_SUBSCRIPTION_ID;
+    private volatile boolean mDoesUserSupportVideoCalling =
             UserHandle.of(ActivityManager.getCurrentUser()).isSystem();
     private ExponentialBackoff mRegisterSubscriptionListenerBackoff;
     private ExponentialBackoff mTelecomReadyBackoff;
+    // Lifecycle is tied to the com.android.phone process; it is a singleton that lives for
+    // the lifetime of the process.
     private final HandlerThread mHandlerThread = new HandlerThread("TelecomAccountRegistry");
 
     // TODO: Remove back-pointer from app singleton to Service, since this is not a preferred
@@ -1679,33 +1508,6 @@ public class TelecomAccountRegistry {
         }
     }
 
-// QTI_BEGIN: 2022-05-10: Telephony: Fix incoming call issue after SS to DSDS transition
-    private int mSimCount;
-// QTI_END: 2022-05-10: Telephony: Fix incoming call issue after SS to DSDS transition
-// QTI_BEGIN: 2021-10-29: Telephony: Fix phone account isn't associated
-    private PstnIncomingCallNotifier[] mPstnIncomingCallNotifiers;
-// QTI_END: 2021-10-29: Telephony: Fix phone account isn't associated
-// QTI_BEGIN: 2022-05-10: Telephony: Fix incoming call issue after SS to DSDS transition
-    private static final int EVENT_MSIM_CONFIGURATION_CHANGED = 1000;
-
-    private final class EventHandler extends Handler {
-        EventHandler(Looper looper) {
-            super(looper);
-        }
-
-        @Override
-        public void handleMessage(Message msg) {
-            switch(msg.what) {
-                case EVENT_MSIM_CONFIGURATION_CHANGED:
-                    handleMultiSimConfigChanged();
-                    break;
-                 default:
-                    break;
-            }
-        }
-    }
-// QTI_END: 2022-05-10: Telephony: Fix incoming call issue after SS to DSDS transition
-
     TelecomAccountRegistry(Context context) {
         mContext = context;
         mTelecomManager = context.getSystemService(TelecomManager.class);
@@ -1713,19 +1515,25 @@ public class TelecomAccountRegistry {
         mTelephonyManager = TelephonyManager.from(context);
         mSubscriptionManager = SubscriptionManager.from(context);
         mHandlerThread.start();
-        mHandler = new EventHandler(Looper.getMainLooper());
-        mRegisterSubscriptionListenerBackoff = new ExponentialBackoff(
-                REGISTER_START_DELAY_MS,
-                REGISTER_MAXIMUM_DELAY_MS,
-                2, /* multiplier */
-                mHandlerThread.getLooper(),
-                mRegisterOnSubscriptionsChangedListenerRunnable);
-        mTelecomReadyBackoff = new ExponentialBackoff(
-                TELECOM_CONNECT_START_DELAY_MS,
-                TELECOM_CONNECT_MAX_DELAY_MS,
-                2, /* multiplier */
-                mContext.getMainLooper(),
-                mCheckTelecomReadyRunnable);
+        Looper looper =
+                Flags.initializeTelecomAccountRegistryAsync()
+                        ? mHandlerThread.getLooper()
+                        : Looper.getMainLooper();
+        mHandler = new Handler(looper);
+        mRegisterSubscriptionListenerBackoff =
+                new ExponentialBackoff(
+                        REGISTER_START_DELAY_MS,
+                        REGISTER_MAXIMUM_DELAY_MS,
+                        2, /* multiplier */
+                        mHandlerThread.getLooper(),
+                        mRegisterOnSubscriptionsChangedListenerRunnable);
+        mTelecomReadyBackoff =
+                new ExponentialBackoff(
+                        TELECOM_CONNECT_START_DELAY_MS,
+                        TELECOM_CONNECT_MAX_DELAY_MS,
+                        2, /* multiplier */
+                        looper,
+                        mCheckTelecomReadyRunnable);
     }
 
     /**
@@ -1901,15 +1709,6 @@ public class TelecomAccountRegistry {
         return mSubscriptionManager;
     }
 
-// QTI_BEGIN: 2023-01-18: Telephony: IMS : Move RTT downgrade and upgrade logic completely to AOSP.
-    /**
-     * @return List of active subscription list.
-     */
-    public List<SubscriptionInfo> getActiveSubscriptionInfoList() {
-        return mSubscriptionManager.getActiveSubscriptionInfoList();
-    }
-
-// QTI_END: 2023-01-18: Telephony: IMS : Move RTT downgrade and upgrade logic completely to AOSP.
     /**
      * Returns the address (e.g. the phone number) associated with a subscription.
      *
@@ -1944,21 +1743,11 @@ public class TelecomAccountRegistry {
      * @param isEnableAdhocConf The new enablement value for adhoc conference capability
      * @param handle The associated handle to update adhoc conference capability for in simultaneous
      *               calling.
-// QTI_BEGIN: 2026-02-04: Telephony: FR114115 Dialer Enhancements
-     * @param isActiveCallInDsds This flag is to indicate a special use case where there is an
-     *                           active call in DSDS, so we need to remove the adhoc conference
-     *                           capability from the disabled phone account but keep the capability
-     *                           enabled for the active phone account.
-// QTI_END: 2026-02-04: Telephony: FR114115 Dialer Enhancements
      */
-// QTI_BEGIN: 2026-02-04: Telephony: FR114115 Dialer Enhancements
-    public void refreshAdhocConference(boolean isEnableAdhocConf, PhoneAccountHandle handle,
-            boolean isActiveCallInDsds) {
+    public void refreshAdhocConference(boolean isEnableAdhocConf, PhoneAccountHandle handle) {
         boolean simultaneousCallingEnabled = isSimultaneousCallingSupported()
                 && isSimultaneousCallingEnabled();
-        if ((!simultaneousCallingEnabled || handle == null) && !isActiveCallInDsds) {
-            Log.i(this, "refreshadhocconference handle: " + handle);
-// QTI_END: 2026-02-04: Telephony: FR114115 Dialer Enhancements
+        if (!simultaneousCallingEnabled || handle == null) {
             refreshAdhocConference(isEnableAdhocConf);
         } else { // For simultaneous calling, we will allow adhoc conferences to be added per
             // subscription.
@@ -2076,9 +1865,6 @@ public class TelecomAccountRegistry {
         IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_USER_SWITCHED);
         filter.addAction(CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED);
-// QTI_BEGIN: 2022-12-15: Telephony: IMS: Broadcast essential records loaded
-        filter.addAction(CarrierConfigManager.ACTION_ESSENTIAL_RECORDS_LOADED);
-// QTI_END: 2022-12-15: Telephony: IMS: Broadcast essential records loaded
         mContext.registerReceiver(mReceiver, filter);
 
         //We also need to listen for locale changes
@@ -2088,49 +1874,6 @@ public class TelecomAccountRegistry {
         mContext.registerReceiver(mLocaleChangeReceiver, localeChangeFilter);
 
         registerContentObservers();
-// QTI_BEGIN: 2022-05-10: Telephony: Fix incoming call issue after SS to DSDS transition
-
-        mSimCount = mTelephonyManager.getActiveModemCount();
-        mPstnIncomingCallNotifiers =
-                new PstnIncomingCallNotifier[mSimCount];
-// QTI_END: 2022-05-10: Telephony: Fix incoming call issue after SS to DSDS transition
-// QTI_BEGIN: 2021-10-29: Telephony: Fix phone account isn't associated
-        // register for Pstn incoming call notifiers
-// QTI_END: 2021-10-29: Telephony: Fix phone account isn't associated
-// QTI_BEGIN: 2022-05-10: Telephony: Fix incoming call issue after SS to DSDS transition
-        for (int i = 0; i < mSimCount; i++) {
-// QTI_END: 2022-05-10: Telephony: Fix incoming call issue after SS to DSDS transition
-// QTI_BEGIN: 2021-10-29: Telephony: Fix phone account isn't associated
-            mPstnIncomingCallNotifiers[i] = new PstnIncomingCallNotifier(PhoneFactory.getPhone(i));
-        }
-// QTI_END: 2021-10-29: Telephony: Fix phone account isn't associated
-// QTI_BEGIN: 2022-05-10: Telephony: Fix incoming call issue after SS to DSDS transition
-        PhoneConfigurationManager.registerForMultiSimConfigChange(mHandler,
-                EVENT_MSIM_CONFIGURATION_CHANGED, null);
-
-    }
-
-    private void handleMultiSimConfigChanged() {
-        int newSimCount = mTelephonyManager.getActiveModemCount();
-        Log.i(this, "handleMultiSimConfigChanged: newSimCount: " + newSimCount
-                + " mSimCount: " + mSimCount);
-        if (newSimCount > mSimCount) {
-            mPstnIncomingCallNotifiers = Arrays.copyOf(mPstnIncomingCallNotifiers, newSimCount);
-            for (int i = mSimCount; i < newSimCount; i++) {
-                mPstnIncomingCallNotifiers[i] = new PstnIncomingCallNotifier(
-                        PhoneFactory.getPhone(i));
-            }
-        } else if (newSimCount < mSimCount) {
-            // for DSDS->SS transition, keep the array size same and just teardown
-            // the notifier objects.
-            for (int i = newSimCount; i < mSimCount; i++) {
-                if (mPstnIncomingCallNotifiers[i] == null) continue;
-                mPstnIncomingCallNotifiers[i].teardown();
-                mPstnIncomingCallNotifiers[i] = null;
-            }
-        }
-        mSimCount = newSimCount;
-// QTI_END: 2022-05-10: Telephony: Fix incoming call issue after SS to DSDS transition
     }
 
     private void registerContentObservers() {
@@ -2146,15 +1889,9 @@ public class TelecomAccountRegistry {
             }
         };
 
-// QTI_BEGIN: 2020-01-20: Telephony: IMS: Support for MSIM RTT
-        // register for all settings
-        for (int i = 0; i < mTelephonyManager.getPhoneCount(); i++) {
-            Uri rttSettingUri = Settings.Secure.getUriFor(
-                    Settings.Secure.RTT_CALLING_MODE + convertRttPhoneId(i));
-            mContext.getContentResolver().registerContentObserver(
-                    rttSettingUri, false, rttUiSettingObserver);
-        }
-// QTI_END: 2020-01-20: Telephony: IMS: Support for MSIM RTT
+        Uri rttSettingUri = Settings.Secure.getUriFor(Settings.Secure.RTT_CALLING_MODE);
+        mContext.getContentResolver().registerContentObserver(
+                rttSettingUri, false, rttUiSettingObserver);
 
         // Listen to the changes to the user's Contacts Discovery Setting.
         ContentObserver contactDiscoveryObserver = new ContentObserver(mHandler) {
@@ -2171,12 +1908,6 @@ public class TelecomAccountRegistry {
                 Telephony.SimInfo.COLUMN_IMS_RCS_UCE_ENABLED);
         mContext.getContentResolver().registerContentObserver(
                 contactDiscUri, true /*notifyForDescendants*/, contactDiscoveryObserver);
-// QTI_BEGIN: 2020-01-20: Telephony: IMS: Support for MSIM RTT
-    }
-
-    private static String convertRttPhoneId(int phoneId) {
-        return phoneId != 0 ? Integer.toString(phoneId) : "";
-// QTI_END: 2020-01-20: Telephony: IMS: Support for MSIM RTT
     }
 
     /**
@@ -2240,87 +1971,20 @@ public class TelecomAccountRegistry {
 
         final boolean phoneAccountsEnabled = mContext.getResources().getBoolean(
                 R.bool.config_pstn_phone_accounts_enabled);
-// QTI_BEGIN: 2018-02-22: Telephony: Fixes related to manul provisioning
-        int activeCount = 0;
-        int activeSubscriptionId = SubscriptionManager.INVALID_SUBSCRIPTION_ID;
-// QTI_END: 2018-02-22: Telephony: Fixes related to manul provisioning
 
         synchronized (mAccountsLock) {
             try {
                 if (phoneAccountsEnabled) {
-
                     for (Phone phone : phones) {
                         int subscriptionId = phone.getSubId();
-                        int slotId = phone.getPhoneId();
-                        boolean isAccountAdded = false;
-
-                        Log.i(this, "setupAccounts: Phone with subscription id: " + subscriptionId +
-// QTI_BEGIN: 2021-05-04: Telephony: Remove provision check
-                                " slotId: " + slotId);
-// QTI_END: 2021-05-04: Telephony: Remove provision check
-                        // Upstream moved this logic to shouldSkipAccountEntry()
-                        // so it's being duplicated here to preserve the
-                        // modification of isAccountAdded.
-
-                        // setupAccounts can be called multiple times during service changes.
-                        // Don't add an account if subscription is not ready.
-                        if (!SubscriptionManager.isValidSubscriptionId(subscriptionId)) {
-                            Log.d(this, "setupAccounts: skipping invalid subid %d", subscriptionId);
-// QTI_BEGIN: 2020-06-10: Telephony: MSIM: Emergency account handle support.
-                            // If device configured in dsds mode, a SIM removed and if corresponding
-// QTI_END: 2020-06-10: Telephony: MSIM: Emergency account handle support.
-// QTI_BEGIN: 2022-01-27: Telephony: Add emergency account in SCBM
-                            // phone is in ECM or SCBM then add emergency account to that sub so
-                            // that incoming emergency call can be processed.
-                            Phone emergencyPhone =
-                                    PhoneGlobals.getInstance().getPhoneInEmergencyMode();
-// QTI_END: 2022-01-27: Telephony: Add emergency account in SCBM
-// QTI_BEGIN: 2020-06-10: Telephony: MSIM: Emergency account handle support.
-                            if ((mTelephonyManager.getPhoneCount() > 1)
-// QTI_END: 2020-06-10: Telephony: MSIM: Emergency account handle support.
-// QTI_BEGIN: 2022-01-27: Telephony: Add emergency account in SCBM
-                                    && (emergencyPhone != null)
-                                    && emergencyPhone.getPhoneId() == phone.getPhoneId()) {
-                                mAccounts.add(new AccountEntry(emergencyPhone, true /* emergency */,
-// QTI_END: 2022-01-27: Telephony: Add emergency account in SCBM
-                                        false /* isTest */));
-// QTI_BEGIN: 2020-06-10: Telephony: MSIM: Emergency account handle support.
-                                isAccountAdded = true;
-                            }
-// QTI_END: 2020-06-10: Telephony: MSIM: Emergency account handle support.
-                            continue;
-                        }
+                        Log.i(this, "setupAccounts: Phone with subscription id %d", subscriptionId);
 
                         if (shouldSkipAccountEntry(subscriptionId)) {
                             continue;
                         }
 
-// QTI_BEGIN: 2021-05-04: Telephony: Remove provision check
-                        if (mSubscriptionManager.isActiveSubId(subscriptionId)) {
-// QTI_END: 2021-05-04: Telephony: Remove provision check
-                            activeCount++;
-                            activeSubscriptionId = subscriptionId;
-                            mAccounts.add(new AccountEntry(phone, false /* emergency */,
-                                    false /* isTest */));
-// QTI_BEGIN: 2018-06-13: Telephony: MSIM: Emergency account handle support
-                            isAccountAdded = true;
-// QTI_END: 2018-06-13: Telephony: MSIM: Emergency account handle support
-                        }
-                        // Speacial case where one sub sim locked other sub reporting emergency service
-                        // emergency call placed will initiate on primary sub i.e sub which is reporting
-                        // limited/emergency service, if phone switches when emergency call is
-                        // in progress, there will missing phone account which can notify phantom call
-                        // to upper layer add emergency if for a phone no account added and if phone
-                        // reporting emergency service and other subs oos or if phone has running call
-                        if (!isAccountAdded && ((phone.getServiceState().isEmergencyOnly()
-                                    && !isOtherPhoneInService(phone))
-                                    || (phone.getState() == PhoneConstants.State.OFFHOOK))) {
-                            Log.i(this, "Adding emergency account to phone id: "+phone.getPhoneId());
-                            mAccounts.add(new AccountEntry(phone, true /* emergency */,
-                                    false /* isTest */));
-// QTI_BEGIN: 2018-06-13: Telephony: MSIM: Emergency account handle support
-                        }
-// QTI_END: 2018-06-13: Telephony: MSIM: Emergency account handle support
+                        mAccounts.add(new AccountEntry(phone, false /* emergency */,
+                                false /* isTest */));
                     }
                 }
             } finally {
@@ -2329,9 +1993,9 @@ public class TelecomAccountRegistry {
                 // numbers but a phone account is.
                 if (mAccounts.isEmpty()) {
                     Log.i(this, "setupAccounts: adding default");
-                    mAccounts.add(new AccountEntry(PhoneFactory.getPhone(
-                            PhoneUtils.getPrimaryStackPhoneId()), true /* emergency */,
-                            false /* isTest */));
+                    mAccounts.add(
+                            new AccountEntry(PhoneFactory.getDefaultPhone(), true /* emergency */,
+                                    false /* isTest */));
                 }
 
                 // In some very rare cases, when setting the default voice sub in
@@ -2374,35 +2038,7 @@ public class TelecomAccountRegistry {
 
         // Clean up any PhoneAccounts that are no longer relevant
         cleanupPhoneAccounts();
-
-// QTI_BEGIN: 2021-07-19: Telephony: MSIM: Fix for default voice subscription change
-        // Do not call setUserSelectedOutgoingPhoneAccount() from here when IRadio HAL version 1_5
-        // and later enabled as  MultiSimSettingController.updateUserPreferences() taking care of
-        // settings the default outgoing phone account.
-        if ((phones.length > 0) && phones[0].getHalVersion().less(RIL.RADIO_HAL_VERSION_1_5)) {
-            PhoneAccountHandle defaultPhoneAccount =
-                    mTelecomManager.getUserSelectedOutgoingPhoneAccount();
-
-            if ((defaultPhoneAccount == null)
-                        && (mTelephonyManager.getActiveModemCount() > Count.ONE.ordinal())
-                        && (activeCount == Count.ONE.ordinal())
-// QTI_END: 2021-07-19: Telephony: MSIM: Fix for default voice subscription change
-// QTI_BEGIN: 2025-02-06: Telephony: Remove legacy code changes
-                        && (areAllSimAccountsFound()) && (isRadioInValidState(phones))) {
-// QTI_END: 2025-02-06: Telephony: Remove legacy code changes
-// QTI_BEGIN: 2021-07-19: Telephony: MSIM: Fix for default voice subscription change
-                PhoneAccountHandle phoneAccountHandle =
-                        subscriptionIdToPhoneAccountHandle(activeSubscriptionId);
-                if (phoneAccountHandle != null) {
-                    Log.i(this, "setting default phone account, subId " + activeSubscriptionId);
-                    mTelecomManager.setUserSelectedOutgoingPhoneAccount(phoneAccountHandle);
-                }
-// QTI_END: 2021-07-19: Telephony: MSIM: Fix for default voice subscription change
-// QTI_BEGIN: 2020-07-13: Telephony: MSIM:Set available SIM as default outgoing phoneaccount.
-            }
-        }
     }
-// QTI_END: 2020-07-13: Telephony: MSIM:Set available SIM as default outgoing phoneaccount.
 
     private boolean shouldSkipAccountEntry(int subscriptionId) {
         // setupAccounts can be called multiple times during service changes.
@@ -2446,95 +2082,7 @@ public class TelecomAccountRegistry {
 
         return false;
     }
-// QTI_BEGIN: 2020-07-13: Telephony: MSIM:Set available SIM as default outgoing phoneaccount.
 
-    private boolean areAllSimAccountsFound() {
-        final Iterator<PhoneAccountHandle> phoneAccounts =
-                mTelecomManager.getCallCapablePhoneAccounts().listIterator();
-        while (phoneAccounts.hasNext()) {
-            final PhoneAccountHandle phoneAccountHandle = phoneAccounts.next();
-            final PhoneAccount phoneAccount = mTelecomManager.getPhoneAccount(phoneAccountHandle);
-            if (mTelephonyManager.getSubIdForPhoneAccount(phoneAccount) ==
-                    SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private boolean isRadioInValidState(Phone[] phones) {
-        boolean isApmSimNotPwrDown = false;
-        try {
-// QTI_END: 2020-07-13: Telephony: MSIM:Set available SIM as default outgoing phoneaccount.
-            int propVal = QtiPhoneUtilsHelper.getExtTelManager().
-// QTI_BEGIN: 2021-05-04: Telephony: Remove provision check
-                    getPropertyValueInt(APM_SIM_NOT_PWDN_PROPERTY, 0);
-// QTI_END: 2021-05-04: Telephony: Remove provision check
-// QTI_BEGIN: 2020-07-13: Telephony: MSIM:Set available SIM as default outgoing phoneaccount.
-            isApmSimNotPwrDown = (propVal == 1);
-            Log.d(this, "isRadioInValidState, propVal = " + propVal +
-                    " isApmSimNotPwrDown = " + isApmSimNotPwrDown);
-// QTI_END: 2020-07-13: Telephony: MSIM:Set available SIM as default outgoing phoneaccount.
-// QTI_BEGIN: 2021-05-04: Telephony: Remove provision check
-        } catch (NullPointerException ex) {
-// QTI_END: 2021-05-04: Telephony: Remove provision check
-// QTI_BEGIN: 2020-07-13: Telephony: MSIM:Set available SIM as default outgoing phoneaccount.
-            Log.w(this, "Failed to get property: + " + APM_SIM_NOT_PWDN_PROPERTY +
-                    " , Exception: " + ex);
-        }
-
-        int isAPMOn = Settings.Global.getInt(mContext.getContentResolver(),
-                Settings.Global.AIRPLANE_MODE_ON, 0);
-
-        // Do not update default Voice subId when SIM is pwdn due to APM
-        if ((isAPMOn == 1) && (!isApmSimNotPwrDown)) {
-            Log.d(this, "isRadioInValidState, isApmSimNotPwrDown = " + isApmSimNotPwrDown
-                    + ", isAPMOn:" + isAPMOn);
-            return false;
-        }
-
-        //Do not update default Voice subId when when device Shutdown is in progress
-        int  numPhones = mTelephonyManager.getActiveModemCount();
-        for (int i = 0; i < numPhones; i++) {
-            if (phones[i] != null && phones[i].isShuttingDown()) {
-                Log.d(this, " isRadioInValidState: device shutdown in progress ");
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private PhoneAccountHandle subscriptionIdToPhoneAccountHandle(final int subId) {
-        final Iterator<PhoneAccountHandle> phoneAccounts =
-                mTelecomManager.getCallCapablePhoneAccounts().listIterator();
-        while (phoneAccounts.hasNext()) {
-            final PhoneAccountHandle phoneAccountHandle = phoneAccounts.next();
-            final PhoneAccount phoneAccount = mTelecomManager.getPhoneAccount(phoneAccountHandle);
-            if (subId == mTelephonyManager.getSubIdForPhoneAccount(phoneAccount)) {
-                return phoneAccountHandle;
-            }
-        }
-        return null;
-// QTI_END: 2020-07-13: Telephony: MSIM:Set available SIM as default outgoing phoneaccount.
-    }
-
-// QTI_BEGIN: 2018-06-13: Telephony: MSIM: Emergency account handle support
-    private boolean isOtherPhoneInService(Phone currentPhone) {
-        TelephonyManager tm = TelephonyManager.getDefault();
-        int phoneCount = tm.getPhoneCount();
-        for (int phId = 0; phId < phoneCount; phId++) {
-            Phone phone = PhoneFactory.getPhone(phId);
-            if (currentPhone.getPhoneId() == phone.getPhoneId()) continue;
-            int ss = phone.getServiceState().getState();
-            Log.i(this, "Phone Id: %d Service State: %d",phone.getPhoneId(), ss);
-            if (ss == ServiceState.STATE_IN_SERVICE) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-// QTI_END: 2018-06-13: Telephony: MSIM: Emergency account handle support
     private void tearDownAccounts() {
         synchronized (mAccountsLock) {
             for (AccountEntry entry : mAccounts) {
@@ -2547,37 +2095,6 @@ public class TelecomAccountRegistry {
         PropertyInvalidatedCache.invalidateCache(TelephonyManager.CACHE_KEY_PHONE_ACCOUNT_TO_SUBID);
     }
 
-// QTI_BEGIN: 2023-07-20: Telephony: Replace SIM PhoneAccounts when the associated UserHandle changes
-    private boolean hasAnyUserHandleChanged() {
-        synchronized (mAccountsLock) {
-            for (AccountEntry entry : mAccounts) {
-                if (!entry.isSameUserHandle()) {
-                    Log.i(this, "hasAnyUserHandleChanged: changed");
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-// QTI_END: 2023-07-20: Telephony: Replace SIM PhoneAccounts when the associated UserHandle changes
-// QTI_BEGIN: 2021-10-29: Telephony: Fix phone account isn't associated
-    private boolean isAccountMatched(SubscriptionInfo info) {
-        synchronized (mAccountsLock) {
-            for (AccountEntry entry : mAccounts) {
-// QTI_END: 2021-10-29: Telephony: Fix phone account isn't associated
-// QTI_BEGIN: 2023-07-20: Telephony: Fix subid matching for PhoneAccounts
-                if (entry.isSameSubId(info)) {
-// QTI_END: 2023-07-20: Telephony: Fix subid matching for PhoneAccounts
-// QTI_BEGIN: 2021-10-29: Telephony: Fix phone account isn't associated
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-// QTI_END: 2021-10-29: Telephony: Fix phone account isn't associated
     /**
      * Handles changes to the carrier configuration which may impact a phone account.  There are
      * some extras defined in the {@link PhoneAccount} which are based on carrier config options.

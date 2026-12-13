@@ -18,6 +18,7 @@ package com.android.services.telephony;
 
 import android.content.Context;
 import android.os.Handler;
+import android.os.Looper;
 import android.os.Message;
 import android.provider.Settings;
 import android.telephony.DisconnectCause;
@@ -28,10 +29,6 @@ import com.android.internal.telephony.CallStateException;
 import com.android.internal.telephony.Connection;
 import com.android.internal.telephony.Phone;
 import com.android.internal.telephony.flags.Flags;
-
-// QTI_BEGIN: 2018-03-07: Telephony: Emergency Number Implementation for SS & DS
-import com.android.phone.PhoneUtils;
-// QTI_END: 2018-03-07: Telephony: Emergency Number Implementation for SS & DS
 import com.android.internal.telephony.imsphone.ImsPhoneConnection;
 import com.android.phone.settings.SettingsConstants;
 
@@ -48,7 +45,7 @@ final class CdmaConnection extends TelephonyConnection {
     private static final int MSG_CDMA_LINE_CONTROL_INFO_REC = 3;
     private static final int TIMEOUT_CALL_WAITING_MILLIS = 20 * 1000;
 
-    private final Handler mHandler = new Handler() {
+    private final Handler mHandler = new Handler(Looper.getMainLooper()) {
 
         /** ${inheritDoc} */
         @Override

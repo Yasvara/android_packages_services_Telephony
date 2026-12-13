@@ -14,16 +14,6 @@
  * limitations under the License.
  */
 
-// QTI_BEGIN: 2025-04-02: Telephony: Radio Info: Set up the edge-to-edge display
-/*
- * Changes from Qualcomm Technologies, Inc. are provided under the following license:
- * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
- * SPDX-License-Identifier: BSD-3-Clause-Clear
-// QTI_END: 2025-04-02: Telephony: Radio Info: Set up the edge-to-edge display
-// QTI_BEGIN: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
- */
-
-// QTI_END: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
 package com.android.phone.settings;
 
 import static android.net.ConnectivityManager.NetworkCallback;
@@ -40,9 +30,6 @@ import static android.telephony.ims.stub.ImsRegistrationImplBase.REGISTRATION_TE
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 
 import android.annotation.NonNull;
-// QTI_BEGIN: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
-import android.content.BroadcastReceiver;
-// QTI_END: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -50,9 +37,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
-// QTI_BEGIN: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
 import android.content.IntentFilter;
-// QTI_END: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
 import android.content.pm.ComponentInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -63,15 +48,11 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.net.TrafficStats;
-import android.net.Uri;
 import android.os.AsyncResult;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerExecutor;
-// QTI_BEGIN: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
-import android.os.HandlerThread;
-// QTI_END: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
 import android.os.Message;
 import android.os.PersistableBundle;
 import android.os.UserHandle;
@@ -79,12 +60,10 @@ import android.os.UserManager;
 import android.telephony.AccessNetworkConstants;
 import android.telephony.CarrierConfigManager;
 import android.telephony.CellInfo;
-import android.telephony.DataSpecificRegistrationInfo;
 import android.telephony.NetworkRegistrationInfo;
 import android.telephony.PhysicalChannelConfig;
 import android.telephony.RadioAccessFamily;
 import android.telephony.RadioAccessSpecifier;
-import android.telephony.Rlog;
 import android.telephony.ServiceState;
 import android.telephony.SignalStrength;
 import android.telephony.SubscriptionManager;
@@ -98,7 +77,6 @@ import android.telephony.ims.ImsManager;
 import android.telephony.ims.ImsMmTelManager;
 import android.telephony.ims.ImsRcsManager;
 import android.telephony.ims.ProvisioningManager;
-import android.telephony.ims.feature.MmTelFeature;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.Menu;
@@ -138,23 +116,14 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-// QTI_BEGIN: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
-import java.util.HashMap;
-// QTI_END: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
-
-import com.qti.extphone.ExtTelephonyManager;
-import com.qti.extphone.QtiImeiInfo;
-import com.qti.extphone.ServiceCallback;
 
 /**
  * Radio Information Class
@@ -164,18 +133,10 @@ import com.qti.extphone.ServiceCallback;
 public class RadioInfo extends CollapsingToolbarBaseActivity {
     private static final String TAG = "RadioInfo";
     private static final boolean IS_USER_BUILD = "user".equals(Build.TYPE);
-
-// QTI_BEGIN: 2025-01-16: Telephony: Deprecate CDMA/TDSCDMA
-    private String[] mUpdatedPrefNwLabels;
-// QTI_END: 2025-01-16: Telephony: Deprecate CDMA/TDSCDMA
-    private HashMap<String, Integer> mPrefNwLabelToIntMap = new HashMap<>();
-
     private static String[] sPhoneIndexLabels = new String[0];
 
     private static final int sCellInfoListRateDisabled = Integer.MAX_VALUE;
     private static final int sCellInfoListRateMax = 0;
-
-    private ExtTelephonyManager mExtTelephonyManager = null;
 
     private static final String OEM_RADIO_INFO_INTENT = "com.android.phone.settings.OEM_RADIO_INFO";
 
@@ -202,12 +163,10 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
         Log.d(TAG, s);
     }
 
-// QTI_BEGIN: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
     private static void loge(String s) {
         Log.e(TAG, s);
     }
 
-// QTI_END: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
     private static final int EVENT_QUERY_SMSC_DONE = 1005;
     private static final int EVENT_UPDATE_SMSC_DONE = 1006;
     private static final int EVENT_UPDATE_NR_STATS = 1008;
@@ -226,7 +185,7 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
     private static final String ACTION_REMOVABLE_ESIM_AS_DEFAULT =
             "android.telephony.euicc.action.REMOVABLE_ESIM_AS_DEFAULT";
 
-    protected Context mContext;
+    private Context mContext;
     private TextView mDeviceId; // DeviceId is the IMEI in GSM and the MEID in CDMA
     private TextView mLine1Number;
     private TextView mSubscriptionId;
@@ -299,11 +258,11 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
 
     private static final long RUNNABLE_TIMEOUT_MS = 5 * 60 * 1000L;
 
-    protected ThreadPoolExecutor mQueuedWork;
+    private ThreadPoolExecutor mQueuedWork;
 
     private ConnectivityManager mConnectivityManager;
-    protected TelephonyManager mTelephonyManager;
-    protected ImsManager mImsManager = null;
+    private TelephonyManager mTelephonyManager;
+    private ImsManager mImsManager = null;
     private Phone mPhone = null;
     private ProvisioningManager mProvisioningManager = null;
     private EuiccManager mEuiccManager;
@@ -334,12 +293,10 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
 
     private int mPreferredNetworkTypeResult;
     private int mCellInfoRefreshRateIndex;
-    protected int mPhoneId = SubscriptionManager.INVALID_PHONE_INDEX;
+    private int mPhoneId = SubscriptionManager.INVALID_PHONE_INDEX;
     private static final int DEFAULT_PHONE_ID = 0;
 
-    protected int mSubId = SubscriptionManager.INVALID_SUBSCRIPTION_ID;
-
-    private boolean isExtServiceConnected = false;
+    private int mSubId = SubscriptionManager.INVALID_SUBSCRIPTION_ID;
 
     private String mActionEsos;
     private String mActionEsosDemo;
@@ -365,33 +322,6 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
                 }
             };
 
-// QTI_BEGIN: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
-    private static final String ACTION_RADIO_POWER_STATE_CHANGED =
-            "org.codeaurora.intent.action.RADIO_POWER_STATE";
-    private static final String RADIO_POWER_STATE = "state";
-    private static final int MAX_NUM_PHONES = 2;
-    private final HashMap<Integer, Boolean> mRadioStatusMap = new HashMap<>(MAX_NUM_PHONES);
-    private final HandlerThread mBroadcastReceiverThread =
-            new HandlerThread(TAG + "BroadcastReceiverThread");
-
-    private BroadcastReceiver mBroadcastReceiver = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context context, Intent intent) {
-            switch (intent.getAction()) {
-                case ACTION_RADIO_POWER_STATE_CHANGED:
-                    int slotId = intent.getIntExtra(SubscriptionManager.EXTRA_SLOT_INDEX,
-                            SubscriptionManager.INVALID_SIM_SLOT_INDEX);
-                    int radioState = intent.getIntExtra(RADIO_POWER_STATE,
-                            TelephonyManager.RADIO_POWER_UNAVAILABLE);
-                    runOnUiThread(() -> handleRadioPowerStateChanged(slotId, radioState));
-                    break;
-                default:
-                    loge("onReceive: Unsupported action");
-            }
-        }
-    };
-
-// QTI_END: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
     private static final int DEFAULT_TIMEOUT_MS = 1000;
 
     // not final because we need to recreate this object to register on a new subId (b/117555407)
@@ -497,10 +427,12 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
     }
 
     private void updatePreferredNetworkType(int type) {
-        int index = PhoneInformationUtil.
-                getPrefNwTypeIndexFromUpdatedArray(type, mUpdatedPrefNwLabels);
-        mPreferredNetworkTypeResult = (index != -1) ? index : mUpdatedPrefNwLabels.length - 1;
-        
+        int index = PhoneInformationUtil.PREFERRED_NETWORK_MODES_RF.indexOf(type);
+        if (index == -1) {
+            index = PhoneInformationUtil.PREFERRED_NETWORK_LABELS_RF.length - 1;
+        }
+        mPreferredNetworkTypeResult = index;
+
         mPreferredNetworkType.setSelection(mPreferredNetworkTypeResult, true);
     }
 
@@ -629,13 +561,10 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
             mPhoneId = DEFAULT_PHONE_ID;
         }
 
-// QTI_BEGIN: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
-        mBroadcastReceiverThread.start();
-        Handler scheduler = new Handler(mBroadcastReceiverThread.getLooper());
-        IntentFilter filter = new IntentFilter(ACTION_RADIO_POWER_STATE_CHANGED);
-        mPhone.getContext().registerReceiver(mBroadcastReceiver, filter, null, scheduler);
+        mTelephonyManager = getSystemService(TelephonyManager.class)
+                .createForSubscriptionId(mSubId);
+        mEuiccManager = getSystemService(EuiccManager.class);
 
-// QTI_END: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
         mImsManager = new ImsManager(this);
         try {
             mProvisioningManager = ProvisioningManager.createForSubscriptionId(mSubId);
@@ -643,6 +572,8 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
             log("onCreate : IllegalArgumentException " + e.getMessage());
             mProvisioningManager = null;
         }
+
+        sPhoneIndexLabels = PhoneInformationUtil.getPhoneIndexLabels(mTelephonyManager);
 
         mDeviceId = (TextView) findViewById(R.id.imei);
         mLine1Number = (TextView) findViewById(R.id.number);
@@ -682,30 +613,18 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
         mNetworkSlicingConfig = (TextView) findViewById(R.id.network_slicing_config);
         mEuiccInfo = (TextView) findViewById(R.id.euicc_info);
 
-// QTI_BEGIN: 2025-01-16: Telephony: Deprecate CDMA/TDSCDMA
-        mTelephonyManager = getSystemService(TelephonyManager.class)
-                .createForSubscriptionId(mSubId);
-        mEuiccManager = getSystemService(EuiccManager.class);
-        mExtTelephonyManager = ExtTelephonyManager.getInstance(this);
-        mExtTelephonyManager.connectService(mServiceCallback);
-
-// QTI_END: 2025-01-16: Telephony: Deprecate CDMA/TDSCDMA
-        sPhoneIndexLabels = PhoneInformationUtil.getPhoneIndexLabels(mTelephonyManager);
-
         // hide 5G stats on devices that don't support 5G
         if ((mTelephonyManager.getSupportedRadioAccessFamily()
                 & TelephonyManager.NETWORK_TYPE_BITMASK_NR) == 0) {
             setNrStatsVisibility(View.GONE);
         }
 
-        mPrefNwLabelToIntMap = PhoneInformationUtil.createPrefNwLabelsToIndexMapping();
-        mUpdatedPrefNwLabels = PhoneInformationUtil.getUpdatedPrefNwLabels(mContext);
         mPreferredNetworkType = (Spinner) findViewById(R.id.preferredNetworkType);
         ArrayAdapter<String> mPreferredNetworkTypeAdapter =
                 new ArrayAdapter<String>(
                         this,
                         android.R.layout.simple_spinner_item,
-                        mUpdatedPrefNwLabels);
+                        PhoneInformationUtil.PREFERRED_NETWORK_LABELS_RF);
         mPreferredNetworkTypeAdapter.setDropDownViewResource(
                 android.R.layout.simple_spinner_dropdown_item);
         mPreferredNetworkType.setAdapter(mPreferredNetworkTypeAdapter);
@@ -781,9 +700,6 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
                     showDsdsChangeDialog();
                 } else {
                     performDsdsSwitch();
-// QTI_BEGIN: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
-                    mDsdsSwitch.setEnabled(false);
-// QTI_END: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
                 }
             });
             mDsdsSwitch.setChecked(PhoneInformationUtil.isDsdsEnabled());
@@ -923,9 +839,8 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
         }
 
         mCellInfoRefreshRateIndex = 0; // disabled
-// QTI_BEGIN: 2025-01-16: Telephony: Deprecate CDMA/TDSCDMA
-        mPreferredNetworkTypeResult = mUpdatedPrefNwLabels.length - 1; //Unknown
-// QTI_END: 2025-01-16: Telephony: Deprecate CDMA/TDSCDMA
+        mPreferredNetworkTypeResult =
+                PhoneInformationUtil.PREFERRED_NETWORK_LABELS_RF.length - 1; // Unknown
 
         new Thread(() -> {
             int networkType = (int) mTelephonyManager.getPreferredNetworkTypeBitmask();
@@ -933,9 +848,7 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
                     RadioAccessFamily.getNetworkTypeFromRaf(networkType)));
         }).start();
         restoreFromBundle(icicle);
-// QTI_BEGIN: 2025-01-16: Telephony: Deprecate CDMA/TDSCDMA
     }
-// QTI_END: 2025-01-16: Telephony: Deprecate CDMA/TDSCDMA
 
     boolean shouldHideButton(String action) {
         if (!Build.isDebuggable()) {
@@ -972,63 +885,9 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
         log("Started onResume");
 
         updateAllFields();
-        updateImei();
     }
 
-    private ServiceCallback mServiceCallback = new ServiceCallback() {
-
-        @Override
-        public void onConnected() {
-// QTI_BEGIN: 2025-01-16: Telephony: Deprecate CDMA/TDSCDMA
-          Log.d(TAG, "ExtTelephony service connected");
-// QTI_END: 2025-01-16: Telephony: Deprecate CDMA/TDSCDMA
-          isExtServiceConnected = true;
-          //get imei
-          updateImei();
-        }
-
-        @Override
-        public void onDisconnected() {
-// QTI_BEGIN: 2025-01-16: Telephony: Deprecate CDMA/TDSCDMA
-            Log.d(TAG, "ExtTelephony service disconnected...");
-// QTI_END: 2025-01-16: Telephony: Deprecate CDMA/TDSCDMA
-            isExtServiceConnected = false;
-        }
-    };
-
-    private void updateImei() {
-        int slotId = SubscriptionManager.getPhoneId(mPhone.getSubId());
-        String imei = null;
-
-        if (isExtServiceConnected) {
-            QtiImeiInfo[] qtiImeiInfo = mExtTelephonyManager.getImeiInfo();
-
-            if (qtiImeiInfo != null) {
-                for (int i = 0; i < qtiImeiInfo.length; i++) {
-                  if (null != qtiImeiInfo[i] &&
-                          qtiImeiInfo[i].getSlotId() == slotId) {
-                      imei = qtiImeiInfo[i].getImei();
-                      Rlog.pii(TAG, "getImei: " + imei + " on slot" + slotId);
-                  }
-                }
-            }
-        }
-
-        if (TextUtils.isEmpty(imei)){
-            if (mPhone != null) {
-                imei = mPhone.getImei();
-                Rlog.pii(TAG, "phone getImei on slot " + slotId + ": " + imei);
-            }
-        }
-
-        if (TextUtils.isEmpty(imei)) {
-            mDeviceId.setText(R.string.radioInfo_unknown);
-        } else {
-            mDeviceId.setText(imei);
-        }
-    }
-
-    protected void updateAllFields() {
+    private void updateAllFields() {
         updateMessageWaiting();
         updateCallRedirect();
         updateDataState();
@@ -1136,9 +995,9 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
         mHttpClientTest.setText(mHttpClientTestResult);
 
         mPreferredNetworkTypeResult =
-             b.getInt(
-                     "mPreferredNetworkTypeResult",
-                     mUpdatedPrefNwLabels.length - 1);
+                b.getInt(
+                        "mPreferredNetworkTypeResult",
+                        PhoneInformationUtil.PREFERRED_NETWORK_LABELS_RF.length - 1);
 
         mPhoneId = b.getInt("mSelectedPhoneIndex", 0);
         mSubId = SubscriptionManager.getSubscriptionId(mPhoneId);
@@ -1160,13 +1019,13 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
-        // Removed "select Radio band". If need it back, use setSystemSelectionChannels()
         menu.add(1, MENU_ITEM_VIEW_ADN, 0, R.string.radioInfo_menu_viewADN)
-                .setOnMenuItemClickListener(mViewADNCallback);
+                .setOnMenuItemClickListener(PhoneInformationUtil.createViewAdnListener(this));
         menu.add(1, MENU_ITEM_VIEW_FDN, 0, R.string.radioInfo_menu_viewFDN)
-                .setOnMenuItemClickListener(mViewFDNCallback);
+                .setOnMenuItemClickListener(PhoneInformationUtil.createViewFdnListener(this));
         menu.add(1, MENU_ITEM_VIEW_SDN, 0, R.string.radioInfo_menu_viewSDN)
-                .setOnMenuItemClickListener(mViewSDNCallback);
+                .setOnMenuItemClickListener(PhoneInformationUtil.createViewSdnListener(this));
+
         if (isImsSupportedOnDevice()) {
             menu.add(1, MENU_ITEM_GET_IMS_STATUS, 0, R.string.radioInfo_menu_getIMS)
                     .setOnMenuItemClickListener(mGetImsStatus);
@@ -1178,24 +1037,8 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
 
     @Override
     public boolean onPrepareOptionsMenu(Menu menu) {
-        // Get the TOGGLE DATA menu item in the right state.
         MenuItem item = menu.findItem(MENU_ITEM_TOGGLE_DATA);
-        int state = mTelephonyManager.getDataState();
-        boolean visible = true;
-
-        switch (state) {
-            case TelephonyManager.DATA_CONNECTED:
-            case TelephonyManager.DATA_SUSPENDED:
-                item.setTitle(R.string.radio_info_data_connection_disable);
-                break;
-            case TelephonyManager.DATA_DISCONNECTED:
-                item.setTitle(R.string.radio_info_data_connection_enable);
-                break;
-            default:
-                visible = false;
-                break;
-        }
-        item.setVisible(visible);
+        PhoneInformationUtil.updateToggleDataMenuItem(item, mTelephonyManager);
         return true;
     }
 
@@ -1211,13 +1054,6 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
             unregisterReceiver(mCarrierConfigReceiver);
             mCarrierConfigReceiver = null;
         }
-        if (mExtTelephonyManager != null && mServiceCallback != null) {
-            mExtTelephonyManager.disconnectService(mServiceCallback);
-        }
-// QTI_BEGIN: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
-        mPhone.getContext().unregisterReceiver(mBroadcastReceiver);
-        mBroadcastReceiverThread.quitSafely();
-// QTI_END: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
     }
 
     private void clearOverride() {
@@ -1482,29 +1318,8 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
             return;
         }
         ServiceState ss = mTelephonyManager.getServiceStateForSlot(mPhoneId);
-        if (ss != null) {
-            NetworkRegistrationInfo nri =
-                    ss.getNetworkRegistrationInfo(
-                            NetworkRegistrationInfo.DOMAIN_PS,
-                            AccessNetworkConstants.TRANSPORT_TYPE_WWAN);
-            if (nri != null) {
-                DataSpecificRegistrationInfo dsri = nri.getDataSpecificInfo();
-                if (dsri != null) {
-                    mEndcAvailable.setText(String.valueOf(dsri.isEnDcAvailable));
-                    mDcnrRestricted.setText(String.valueOf(dsri.isDcNrRestricted));
-                    mNrAvailable.setText(String.valueOf(dsri.isNrAvailable));
-                }
-            }
-            mNrState.setText(NetworkRegistrationInfo.nrStateToString(ss.getNrState()));
-            mNrFrequency.setText(ServiceState.frequencyRangeToString(ss.getNrFrequencyRange()));
-        } else {
-            Log.e(TAG, "Clear Nr stats by null service state");
-            mEndcAvailable.setText("");
-            mDcnrRestricted.setText("");
-            mNrAvailable.setText("");
-            mNrState.setText("");
-            mNrFrequency.setText("");
-        }
+        PhoneInformationUtil.updateNrStatsUi(ss, mEndcAvailable, mDcnrRestricted,
+                mNrAvailable, mNrState, mNrFrequency, TAG);
 
         CompletableFuture<NetworkSlicingConfig> resultFuture = new CompletableFuture<>();
         mTelephonyManager.getNetworkSlicingConfiguration(Runnable::run, resultFuture::complete);
@@ -1659,6 +1474,7 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
     }
 
     private void updateAllCellInfo() {
+
         mCellInfo.setText("");
 
         final Runnable updateAllCellInfoResults =
@@ -1719,131 +1535,19 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
         httpClient.start();
     }
 
-    private MenuItem.OnMenuItemClickListener mViewADNCallback =
-            new MenuItem.OnMenuItemClickListener() {
-                public boolean onMenuItemClick(MenuItem item) {
-                    Intent intent = new Intent(Intent.ACTION_VIEW);
-                    // XXX We need to specify the component here because if we don't
-                    // the activity manager will try to resolve the type by calling
-                    // the content provider, which causes it to be loaded in a process
-                    // other than the Dialer process, which causes a lot of stuff to
-                    // break.
-                    intent.setClassName("com.android.phone", "com.android.phone.SimContacts");
-                    startActivityAsUser(intent, UserHandle.CURRENT);
-                    return true;
-                }
-            };
-
-    private MenuItem.OnMenuItemClickListener mViewFDNCallback =
-            new MenuItem.OnMenuItemClickListener() {
-                public boolean onMenuItemClick(MenuItem item) {
-                    Intent intent = new Intent(Intent.ACTION_VIEW);
-                    // XXX We need to specify the component here because if we don't
-                    // the activity manager will try to resolve the type by calling
-                    // the content provider, which causes it to be loaded in a process
-                    // other than the Dialer process, which causes a lot of stuff to
-                    // break.
-                    intent.setClassName(
-                            "com.android.phone", "com.android.phone.settings.fdn.FdnList");
-                    startActivityAsUser(intent, UserHandle.CURRENT);
-                    return true;
-                }
-            };
-
-    private MenuItem.OnMenuItemClickListener mViewSDNCallback =
-            new MenuItem.OnMenuItemClickListener() {
-                public boolean onMenuItemClick(MenuItem item) {
-                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("content://icc/sdn"));
-                    // XXX We need to specify the component here because if we don't
-                    // the activity manager will try to resolve the type by calling
-                    // the content provider, which causes it to be loaded in a process
-                    // other than the Dialer process, which causes a lot of stuff to
-                    // break.
-                    intent.setClassName("com.android.phone", "com.android.phone.ADNList");
-                    startActivityAsUser(intent, UserHandle.CURRENT);
-                    return true;
-                }
-            };
-
     private MenuItem.OnMenuItemClickListener mGetImsStatus =
             new MenuItem.OnMenuItemClickListener() {
                 public boolean onMenuItemClick(MenuItem item) {
-                    boolean isSimValid = SubscriptionManager.isValidSubscriptionId(mSubId);
-                    boolean isImsRegistered = isSimValid && mTelephonyManager.isImsRegistered();
-                    boolean availableVolte = false;
-                    boolean availableWfc = false;
-                    boolean availableVt = false;
-                    AtomicBoolean availableUt = new AtomicBoolean(false);
-
-                    if (isSimValid) {
-                        ImsMmTelManager imsMmTelManager = mImsManager.getImsMmTelManager(mSubId);
-                        availableVolte =
-                                PhoneInformationUtil.isVoiceServiceAvailable(imsMmTelManager);
-                        availableVt = PhoneInformationUtil.isVideoServiceAvailable(imsMmTelManager);
-                        availableWfc = PhoneInformationUtil.isWfcServiceAvailable(imsMmTelManager);
-                        CountDownLatch latch = new CountDownLatch(1);
-                        try {
-                            HandlerThread handlerThread = new HandlerThread("RadioInfo");
-                            handlerThread.start();
-                            imsMmTelManager.isSupported(
-                                    MmTelFeature.MmTelCapabilities.CAPABILITY_TYPE_UT,
-                                    AccessNetworkConstants.TRANSPORT_TYPE_WWAN,
-                                    handlerThread.getThreadExecutor(),
-                                    (result) -> {
-                                        latch.countDown();
-                                        availableUt.set(result);
-                                    });
-                            latch.await(2, TimeUnit.SECONDS);
-                            handlerThread.quit();
-                        } catch (Exception e) {
-                            loge("Failed to get UT state.");
-                        }
-                    }
-
-                    final String imsRegString =
-                            isImsRegistered
-                                    ? getString(R.string.radio_info_ims_reg_status_registered)
-                                    : getString(R.string.radio_info_ims_reg_status_not_registered);
-
-                    final String available =
-                            getString(R.string.radio_info_ims_feature_status_available);
-                    final String unavailable =
-                            getString(R.string.radio_info_ims_feature_status_unavailable);
-
-                    String imsStatus =
-                            getString(
-                                    R.string.radio_info_ims_reg_status,
-                                    imsRegString,
-                                    availableVolte ? available : unavailable,
-                                    availableWfc ? available : unavailable,
-                                    availableVt ? available : unavailable,
-                                    availableUt.get() ? available : unavailable);
-
-                    AlertDialog imsDialog =
-                            new AlertDialog.Builder(RadioInfo.this)
-                                    .setMessage(imsStatus)
-                                    .setTitle(getString(R.string.radio_info_ims_reg_status_title))
-                                    .create();
-
-                    imsDialog.show();
-
+                    PhoneInformationUtil.showImsStatusDialog(RadioInfo.this, mSubId, TAG);
                     return true;
                 }
             };
+
 
     private MenuItem.OnMenuItemClickListener mToggleData =
             new MenuItem.OnMenuItemClickListener() {
                 public boolean onMenuItemClick(MenuItem item) {
-                    int state = mTelephonyManager.getDataState();
-                    switch (state) {
-                        case TelephonyManager.DATA_CONNECTED ->
-                                mTelephonyManager.setDataEnabled(false);
-                        case TelephonyManager.DATA_DISCONNECTED ->
-                                mTelephonyManager.setDataEnabled(true);
-                        default -> {
-                            // do nothing
-                        }
-                    }
+                    PhoneInformationUtil.toggleData(mTelephonyManager);
                     return true;
                 }
             };
@@ -2137,8 +1841,8 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
                             () -> {
                                 try {
                                     // Reset to original configuration
-                                    SatelliteController.getInstance()
-                                            .setSatelliteIgnorePlmnListFromStorage(false);
+                                    PhoneInformationUtil
+                                            .clearIgnorePlmnsOnConfigChange(mContext, subId);
                                     tm.setSystemSelectionChannels(
                                             Collections.emptyList() /* isSpecifyChannels false */);
                                     log("Force satellite channel successfully cleared channels ");
@@ -2309,12 +2013,14 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
         log("satData: present dataMode = " + dataMode);
         if (dataMode != -1) {
             int checkedId = switch (dataMode) {
-                case CarrierConfigManager.SATELLITE_DATA_SUPPORT_ONLY_RESTRICTED ->
+                case PhoneInformationUtil.SATELLITE_DATA_SUPPORT_ONLY_RESTRICTED ->
                         R.id.satellite_data_restricted;
-                case CarrierConfigManager.SATELLITE_DATA_SUPPORT_BANDWIDTH_CONSTRAINED ->
+                case PhoneInformationUtil.SATELLITE_DATA_SUPPORT_BANDWIDTH_CONSTRAINED ->
                         R.id.satellite_data_constrained;
-                case CarrierConfigManager.SATELLITE_DATA_SUPPORT_ALL ->
+                case PhoneInformationUtil.SATELLITE_DATA_SUPPORT_ALL ->
                         R.id.satellite_data_unConstrained;
+                case PhoneInformationUtil.SATELLITE_DATA_SUPPORT_PURCHASE_ONLY ->
+                        R.id.satellite_data_purchaseMode;
                 default -> 0;
             };
             mMockSatelliteData.check(checkedId);
@@ -2325,14 +2031,16 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
 
     private final RadioGroup.OnCheckedChangeListener mMockSatelliteDataListener =
             (group, checkedId) -> {
-                int dataMode = CarrierConfigManager.SATELLITE_DATA_SUPPORT_ONLY_RESTRICTED;
+                int dataMode = PhoneInformationUtil.SATELLITE_DATA_SUPPORT_ONLY_RESTRICTED;
                 dataMode = switch (checkedId) {
                     case R.id.satellite_data_restricted ->
-                            CarrierConfigManager.SATELLITE_DATA_SUPPORT_ONLY_RESTRICTED;
+                            PhoneInformationUtil.SATELLITE_DATA_SUPPORT_ONLY_RESTRICTED;
                     case R.id.satellite_data_constrained ->
-                            CarrierConfigManager.SATELLITE_DATA_SUPPORT_BANDWIDTH_CONSTRAINED;
+                            PhoneInformationUtil.SATELLITE_DATA_SUPPORT_BANDWIDTH_CONSTRAINED;
                     case R.id.satellite_data_unConstrained ->
-                            CarrierConfigManager.SATELLITE_DATA_SUPPORT_ALL;
+                            PhoneInformationUtil.SATELLITE_DATA_SUPPORT_ALL;
+                    case R.id.satellite_data_purchaseMode ->
+                            PhoneInformationUtil.SATELLITE_DATA_SUPPORT_PURCHASE_ONLY;
                     default -> dataMode;
                 };
                 log("satData: OnCheckedChangeListener setting dataMode = " + dataMode);
@@ -2475,8 +2183,8 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
                             log("mMockSatelliteListener: Successfully cleared mock for phone "
                                     + phoneId);
                             // Reset to original configuration
-                            SatelliteController.getInstance()
-                                    .setSatelliteIgnorePlmnListFromStorage(false);
+                            PhoneInformationUtil
+                                    .clearIgnorePlmnsOnConfigChange(mContext, subId);
                         } catch (Exception e) {
                             loge("mMockSatelliteListener: Can't clear mock because invalid sub Id "
                                     + subId
@@ -2740,21 +2448,11 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
             new AdapterView.OnItemSelectedListener() {
                 public void onItemSelected(AdapterView parent, View v, int pos, long id) {
                     if (mPreferredNetworkTypeResult != pos && pos >= 0
-                            && pos <= mUpdatedPrefNwLabels.length - 2) {
-                        final String prefNwLabel = mUpdatedPrefNwLabels[pos];
+                            && pos <= PhoneInformationUtil.PREFERRED_NETWORK_LABELS_RF.length - 2) {
                         mPreferredNetworkTypeResult = pos;
-
                         new Thread(() -> {
-                            // Use label string to look up the correct network mode
-                            // from the full (unfiltered) list, avoiding index mismatch
-                            // when TDSCDMA entries are filtered out.
                             int networkType =
-                                    PhoneInformationUtil.getNetworkModeFromLabel(prefNwLabel);
-                            if (networkType == -1) {
-                                log("mPreferredNetworkHandler: no valid mode for: "
-                                        + prefNwLabel);
-                                return;
-                            }
+                                    PhoneInformationUtil.PREFERRED_NETWORK_MODES_RF.get(pos);
                             mTelephonyManager.setAllowedNetworkTypesForReason(
                                     TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_USER,
                                     RadioAccessFamily.getRafFromNetworkType(networkType));
@@ -2946,7 +2644,7 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
         sendBroadcast(intent);
     }
 
-    protected boolean isImsSupportedOnDevice() {
+    private boolean isImsSupportedOnDevice() {
         return getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY_IMS);
     }
 
@@ -2985,25 +2683,4 @@ public class RadioInfo extends CollapsingToolbarBaseActivity {
     }
 
     private BroadcastReceiver mCarrierConfigReceiver;
-
-// QTI_BEGIN: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
-    private void handleRadioPowerStateChanged(int slotId, int radioState) {
-        mRadioStatusMap.put(slotId, radioState != TelephonyManager.RADIO_POWER_UNAVAILABLE);
-        int numRadiosAvailable = 0;
-        for (boolean radioStatus : mRadioStatusMap.values()) {
-            if (radioStatus) {
-                numRadiosAvailable++;
-            }
-        }
-        log("handleRadioPowerStateChanged: numRadiosAvailable = " + numRadiosAvailable +
-                ", slotId = " + slotId + ", radioState = " + radioState);
-        boolean dsdsSwitchEnableCondition = (!mDsdsSwitch.isChecked() && numRadiosAvailable >= 1) ||
-            (mDsdsSwitch.isChecked() && numRadiosAvailable == MAX_NUM_PHONES);
-        if (mDsdsSwitch != null) {
-            mDsdsSwitch.setEnabled(dsdsSwitchEnableCondition);
-        } else {
-            log("handleRadioPowerStateChanged: mDsdsSwitch null");
-        }
-    }
-// QTI_END: 2023-07-11: Telephony: Gray out the "Enable DSDS" button upon switch
 }

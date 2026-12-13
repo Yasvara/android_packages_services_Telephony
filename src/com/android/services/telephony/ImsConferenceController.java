@@ -12,12 +12,6 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License
-// QTI_BEGIN: 2026-02-04: Telephony: FR114115 Dialer Enhancements
- *
- * ​​​​​Changes from Qualcomm Technologies, Inc. are provided under the following license:
- * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
- * SPDX-License-Identifier: BSD-3-Clause-Clear
-// QTI_END: 2026-02-04: Telephony: FR114115 Dialer Enhancements
  */
 
 package com.android.services.telephony;
@@ -30,13 +24,7 @@ import android.telecom.Conferenceable;
 import android.telecom.Connection;
 import android.telecom.ConnectionService;
 import android.telecom.DisconnectCause;
-// QTI_BEGIN: 2026-02-04: Telephony: FR114115 Dialer Enhancements
-import android.telecom.PhoneAccount;
-// QTI_END: 2026-02-04: Telephony: FR114115 Dialer Enhancements
 import android.telecom.PhoneAccountHandle;
-// QTI_BEGIN: 2026-02-04: Telephony: FR114115 Dialer Enhancements
-import android.telecom.TelecomManager;
-// QTI_END: 2026-02-04: Telephony: FR114115 Dialer Enhancements
 import android.telephony.CarrierConfigManager;
 
 import com.android.internal.annotations.VisibleForTesting;
@@ -44,9 +32,6 @@ import com.android.internal.telephony.Phone;
 import com.android.internal.telephony.PhoneConstants;
 import com.android.internal.telephony.flags.FeatureFlags;
 import com.android.internal.telephony.flags.FeatureFlagsImpl;
-// QTI_BEGIN: 2026-02-04: Telephony: FR114115 Dialer Enhancements
-import com.android.phone.PhoneGlobals;
-// QTI_END: 2026-02-04: Telephony: FR114115 Dialer Enhancements
 import com.android.phone.PhoneUtils;
 import com.android.telephony.Rlog;
 
@@ -55,12 +40,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
-// QTI_BEGIN: 2026-02-04: Telephony: FR114115 Dialer Enhancements
-import java.util.Set;
-// QTI_END: 2026-02-04: Telephony: FR114115 Dialer Enhancements
-// QTI_BEGIN: 2021-08-10: Telephony: Add conferenceable connection if on the same sub
 import java.util.Objects;
-// QTI_END: 2021-08-10: Telephony: Add conferenceable connection if on the same sub
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
@@ -95,9 +75,7 @@ public class ImsConferenceController {
                 // will be updated for the specified phone account in the case of simultaneous
                 // calling.
                 mTelecomAccountRegistry.refreshAdhocConference(true,
-// QTI_BEGIN: 2026-02-04: Telephony: FR114115 Dialer Enhancements
-                        getPhoneAccountHandle(conference), false);
-// QTI_END: 2026-02-04: Telephony: FR114115 Dialer Enhancements
+                        getPhoneAccountHandle(conference));
             }
             mImsConferences.remove(conference);
         }
@@ -137,12 +115,6 @@ public class ImsConferenceController {
 
         @Override
         public void onDestroyed(Connection connection) {
-// QTI_BEGIN: 2026-02-04: Telephony: FR114115 Dialer Enhancements
-            if (connection instanceof TelephonyConnection) {
-                mTelecomAccountRegistry.refreshAdhocConference(true,
-                        getPhoneAccountHandle(connection), false);
-            }
-// QTI_END: 2026-02-04: Telephony: FR114115 Dialer Enhancements
             remove(connection);
         }
     };
@@ -282,41 +254,6 @@ public class ImsConferenceController {
         return Objects.equals(leftHandle, rightHandle);
     }
 
-// QTI_BEGIN: 2026-02-04: Telephony: FR114115 Dialer Enhancements
-    private PhoneAccountHandle getActiveDsdsPaHandle(TelecomManager tm) {
-        if (tm == null) {
-            return null;
-        }
-        for (TelephonyConnection connection : mTelephonyConnections) {
-            // If device is in DSDS with a call on one sub, remove the adhoc conference
-            // capability from the other sub since the other sub will be deactivated.
-            if (connection.getState() != Connection.STATE_DISCONNECTED) {
-                PhoneAccount pa =
-                        tm.getPhoneAccount(connection.getPhoneAccountHandle());
-                if (pa != null && pa.hasSimultaneousCallingRestriction()) {
-                    Set<PhoneAccountHandle> paSet = pa.getSimultaneousCallingRestriction();
-                    if (paSet.isEmpty()) {
-                        return connection.getPhoneAccountHandle();
-                    }
-                }
-            }
-        }
-
-       for (ImsConference conference : mImsConferences) {
-            if (conference.getState() != Connection.STATE_DISCONNECTED) {
-                PhoneAccount pa = tm.getPhoneAccount(conference.getPhoneAccountHandle());
-                if (pa != null && pa.hasSimultaneousCallingRestriction()) {
-                    if (pa.getSimultaneousCallingRestriction().isEmpty()) {
-                        return conference.getPhoneAccountHandle();
-                    }
-                }
-           }
-        }
-
-        return null;
-    }
-
-// QTI_END: 2026-02-04: Telephony: FR114115 Dialer Enhancements
     /**
      * Calculates the conference-capable state of all GSM connections in this connection service.
      * Connections from different {@link PhoneAccountHandle}s shall not be conferenceable.
@@ -326,19 +263,6 @@ public class ImsConferenceController {
         HashSet<Conferenceable> conferenceableSet = new HashSet<>(mTelephonyConnections.size() +
                 mImsConferences.size());
         HashSet<Connection> conferenceParticipantsSet = new HashSet<>();
-// QTI_BEGIN: 2026-02-04: Telephony: FR114115 Dialer Enhancements
-        TelecomManager tm = PhoneGlobals.getInstance()
-                .getSystemService(TelecomManager.class);
-        PhoneAccountHandle activeDsdsPaHandle = getActiveDsdsPaHandle(tm);
-            List<PhoneAccountHandle> allPaHandles =
-                    tm.getCallCapablePhoneAccounts(true);
-        if (activeDsdsPaHandle != null) {
-            for (PhoneAccountHandle handle : allPaHandles) {
-                mTelecomAccountRegistry.refreshAdhocConference(handle.equals(activeDsdsPaHandle),
-                        handle, activeDsdsPaHandle != null);
-            }
-        }
-// QTI_END: 2026-02-04: Telephony: FR114115 Dialer Enhancements
 
         // Loop through and collect all calls which are active or holding
         for (TelephonyConnection connection : mTelephonyConnections) {
@@ -387,10 +311,7 @@ public class ImsConferenceController {
                     conference.getCarrierConfig() != null &&
                     conference.getCarrierConfig().isMultiPartyAnchorConfSupported();
 
-            if (!conference.isConferenceHost() && !multiPartyAnchorConfSupported &&
-// QTI_BEGIN: 2020-02-07: Telephony: IMS: Do not skip adding conference to conferenceable set
-                    (!conference.isMultiAnchorConferenceSupported())) {
-// QTI_END: 2020-02-07: Telephony: IMS: Do not skip adding conference to conferenceable set
+            if (!conference.isConferenceHost() && !multiPartyAnchorConfSupported) {
                 if (Log.VERBOSE) {
                     Log.v(this, "skipping conference (not hosted on this device): %s", conference);
                 }
@@ -402,9 +323,8 @@ public class ImsConferenceController {
             // is hosted on this device. However, for simultaneous calling, we WILL allow UE to host
             // a conference call on each subscription.
             mTelecomAccountRegistry.refreshAdhocConference(false,
-// QTI_BEGIN: 2026-02-04: Telephony: FR114115 Dialer Enhancements
-                    getPhoneAccountHandle(conference), false);
-// QTI_END: 2026-02-04: Telephony: FR114115 Dialer Enhancements
+                    getPhoneAccountHandle(conference));
+
             switch (conference.getState()) {
                 case Connection.STATE_ACTIVE:
                     //fall through
@@ -552,10 +472,6 @@ public class ImsConferenceController {
         conferenceHostConnection.setVideoPauseSupported(connection.getVideoPauseSupported());
         conferenceHostConnection.setManageImsConferenceCallSupported(
                 connection.isManageImsConferenceCallSupported());
-// QTI_BEGIN: 2022-02-16: Telephony: IMS: Fix the crashes in MT conference call
-        conferenceHostConnection.setTelephonyConnectionService(
-                connection.getTelephonyConnectionService());
-// QTI_END: 2022-02-16: Telephony: IMS: Fix the crashes in MT conference call
         // WARNING: do not try to copy the video provider from connection to
         // conferenceHostConnection here.  In connection.cloneConnection, part of the clone
         // process is to set the original connection so it's already set:
@@ -583,11 +499,6 @@ public class ImsConferenceController {
             phoneAccountHandle =
                     PhoneUtils.makePstnPhoneAccountHandle(imsPhone.getDefaultPhone());
             carrierConfig = getCarrierConfig(imsPhone);
-// QTI_BEGIN: 2024-04-03: Telephony: IMS: Remove VT capabilities for conference call when TTY is enabled
-
-            conferenceHostConnection.setTtyEnabled(new DeviceState().
-                    isTtyModeEnabled(imsPhone.getContext()));
-// QTI_END: 2024-04-03: Telephony: IMS: Remove VT capabilities for conference call when TTY is enabled
         }
 
         ImsConference conference = new ImsConference(mTelecomAccountRegistry, mConnectionService,
@@ -661,18 +572,12 @@ public class ImsConferenceController {
                 isMultiPartyAnchorConfSupported = bundle.getBoolean(
                         CarrierConfigManager.KEY_SUPPORT_MULTI_PARTY_ANCHOR_CONFERENCE_BOOL);
             }
-            boolean isMultiAnchorConferenceSupported = bundle.getBoolean(
-                    CarrierConfigManager.KEY_CARRIER_SUPPORTS_MULTIANCHOR_CONFERENCE);
-            boolean filterOutConferenceHost = !cfgManager.getConfigForSubId(phone.getSubId())
-                    .getBoolean("disable_filter_out_conference_host");
             config.setIsMaximumConferenceSizeEnforced(isMaximumConferenceSizeEnforced)
                     .setMaximumConferenceSize(maximumConferenceSize)
                     .setIsHoldAllowed(isHoldAllowed)
                     .setShouldLocalDisconnectEmptyConference(
                             shouldLocalDisconnectOnEmptyConference)
-                    .setIsMultiPartyAnchorConfSupported(isMultiPartyAnchorConfSupported)
-                    .setIsMultiAnchorConferenceSupported(isMultiAnchorConferenceSupported)
-                    .setFilterOutConferenceHost(filterOutConferenceHost);
+                    .setIsMultiPartyAnchorConfSupported(isMultiPartyAnchorConfSupported);
         }
         return config.build();
     }

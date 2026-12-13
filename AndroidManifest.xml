@@ -14,11 +14,6 @@
      limitations under the License.
 -->
 
-<!--
- * Changes from Qualcomm Technologies, Inc. are provided under the following license:
- * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
- * SPDX-License-Identifier: BSD-3-Clause-Clear
--->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
         xmlns:androidprv="http://schemas.android.com/apk/prv/res/android"
         package="com.android.phone"
@@ -33,21 +28,6 @@
     <protected-broadcast android:name="com.android.phone.slice.action.SLICE_PURCHASE_APP_RESPONSE_TIMEOUT" />
 
     <original-package android:name="com.android.phone" />
-
-    <protected-broadcast android:name= "org.codeaurora.intent.action.SUBSCRIPTION_INFO_RECORD_ADDED" />
-    <protected-broadcast android:name= "org.codeaurora.intent.action.PRIMARY_CARD_CHANGED_IN_SERVICE" />
-    <protected-broadcast android:name= "org.codeaurora.intent.action.ACTION_SET_PRIMARY_CARD_DONE" />
-    <protected-broadcast android:name= "codeaurora.intent.action.ACTION_LTE_CONFIGURE" />
-    <protected-broadcast android:name= "org.codeaurora.intent.action.ACTION_UICC_MANUAL_PROVISION_STATUS_CHANGED" />
-    <protected-broadcast android:name= "org.codeaurora.intent.action.ACTION_RADIO_CAPABILITY_UPDATED" />
-    <protected-broadcast android:name= "org.codeaurora.intent.action.ACTION_NETWORK_SPECIFIER_SET" />
-    <protected-broadcast android:name= "org.codeaurora.intent.action.RADIO_POWER_STATE" />
-    <protected-broadcast android:name= "org.codeaurora.intent.action.SMS_CALLBACK_MODE_CHANGED" />
-    <protected-broadcast android:name= "org.codeaurora.intent.action.SHOW_NOTICE_SCM_BLOCK_OTHERS" />
-    <protected-broadcast android:name= "org.codeaurora.telephony.VOWIFI_ENABLED" />
-
-    <protected-broadcast android:name = "org.codeaurora.intent.action.ESSENTIAL_RECORDS_LOADED" />
-
     <!-- Allows granting runtime permissions to telephony related components. -->
     <uses-permission android:name="android.permission.GRANT_RUNTIME_PERMISSIONS_TO_TELEPHONY_DEFAULTS" />
 
@@ -61,6 +41,7 @@
          the broadcasts to those same receivers. -->
     <uses-permission android:name="android.permission.CONTROL_INCALL_EXPERIENCE" />
     <uses-permission android:name="android.permission.DOWNLOAD_WITHOUT_NOTIFICATION" />
+    <uses-permission android:name="android.permission.CONTROL_SIM_AUTO_PIN_MANAGEMENT" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
@@ -91,6 +72,7 @@
     <uses-permission android:name="android.permission.DEVICE_POWER" />
     <uses-permission android:name="android.permission.DISABLE_KEYGUARD" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.QUERY_ADMIN_POLICY" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -184,6 +166,9 @@
     <uses-permission android:name="android.permission.ACCESS_TELEPHONY_SIMINFO_DB"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Needed to block unwanted malicious pop up overlays -->
+    <uses-permission android:name="android.permission.HIDE_NON_SYSTEM_OVERLAY_WINDOWS"/>
+
     <!-- Needed to set user association to a certain sim -->
     <uses-permission android:name="android.permission.MANAGE_SUBSCRIPTION_USER_ASSOCIATION"/>
 
@@ -192,24 +177,6 @@
 
     <!-- Needed to initiate configuration update -->
     <uses-permission android:name="android.permission.UPDATE_CONFIG"/>
-
-    <uses-permission android:name="com.qti.permission.BIND_QTI_IMS_SERVICE" />
-    <uses-permission android:name="com.qualcomm.qti.permission.USE_EXT_TELEPHONY_SERVICE" />
-    <uses-permission android:name="com.qti.permission.RECEIVE_SMS_CALLBACK_MODE" />
-    <!-- Allows us to know if concurrent calls on both subs are possible by handling broadcast
-         intent "org.codeaurora.intent.action.MSIM_VOICE_CAPABILITY".-->
-    <uses-permission android:name="com.qti.permission.RECEIVE_MSIM_VOICE_CAPABILITY" />
-
-    <!-- Permission needed to handle intent
-         "org.codeaurora.intent.action.ESSENTIAL_RECORDS_LOADED" -->
-    <uses-permission android:name="com.qti.permission.RECEIVE_ESSENTIAL_RECORDS_LOADED" />
-
-    <!-- Permission needed to bind com.qualcomm.qcrilmsgtunnel.QcrilMsgTunnelService -->
-    <uses-permission android:name="com.qualcomm.permission.USE_QCRIL_MSG_TUNNEL" />
-
-    <permission android:name="com.qti.permission.RECEIVE_ESSENTIAL_RECORDS_LOADED"
-        android:label="Broadcast essential records loaded"
-        android:protectionLevel="signature|system"/>
 
     <!-- Needed to bind the domain selection service. -->
     <uses-permission android:name="android.permission.BIND_DOMAIN_SELECTION_SERVICE" />
@@ -237,6 +204,11 @@
     <!-- Needed to send SMS/MMS over different transport by the Default Messaging App. -->
     <uses-permission android:name="android.permission.BIND_ALTERNATIVE_MESSAGE_TRANSPORT_SERVICE"/>
 
+    <!-- Needed for removing automatic SIM PIN on LSKF removal. -->
+    <uses-permission android:name="android.permission.CONFIGURE_FACTORY_RESET_PROTECTION"/>
+    <uses-permission android:name="android.permission.ACCESS_KEYGUARD_SECURE_STORAGE"/>
+    <uses-permission android:name="android.permission.CONTROL_SIM_AUTO_PIN_MANAGEMENT"/>
+
     <application android:name="PhoneApp"
             android:persistent="true"
             android:label="@string/phoneAppLabel"
@@ -251,6 +223,7 @@
                 android:authorities="icc"
                 android:multiprocess="true"
                 android:exported="true"
+                android:singleUser="true"
                 android:readPermission="android.permission.READ_CONTACTS"
                 android:writePermission="android.permission.WRITE_CONTACTS" />
 
@@ -258,6 +231,7 @@
             android:authorities="com.android.simphonebook"
             android:multiprocess="true"
             android:exported="true"
+            android:singleUser="true"
             android:readPermission="android.permission.READ_CONTACTS"
             android:writePermission="android.permission.WRITE_CONTACTS" />
 
@@ -392,16 +366,6 @@
             </intent-filter>
         </activity>
 
-        <activity android:name="CallForwardType"
-                android:exported="true"
-                android:label="@string/call_forward_option"
-                android:configChanges="orientation|screenSize|keyboardHidden"
-                android:theme="@style/DialerSettingsLight">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-            </intent-filter>
-        </activity>
-
         <!-- fdn setting -->
         <activity android:name="com.android.phone.settings.fdn.FdnSetting"
                 android:label="@string/fdn"
@@ -476,9 +440,6 @@
 
         <!-- CDMA Emergency Callback Mode -->
         <service android:name="EmergencyCallbackModeService">
-        </service>
-
-        <service android:name="SmsCallbackModeService">
         </service>
 
         <!-- service to dump telephony information -->
@@ -577,18 +538,6 @@
             </intent-filter>
         </activity>
 
-        <activity android:name="SmsCallbackModeExitDialog"
-            android:excludeFromRecents="true"
-            android:label="@string/scm_exit_dialog"
-            android:launchMode="singleTop"
-            android:exported="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
-                <action android:name="org.codeaurora.intent.action.ACTION_SHOW_SCM_EXIT_DIALOG" />
-                <action android:name="org.codeaurora.intent.action.SHOW_NOTICE_SCM_BLOCK_OTHERS" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
         <activity android:name="MMIDialogActivity"
                 android:configChanges="orientation|screenSize|keyboardHidden"
                 android:excludeFromRecents="true"
@@ -682,6 +631,17 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".security.LockscreenRemovalReceiver"
+            android:exported="true"
+            androidprv:systemUserOnly="true"
+            android:permission="android.permission.ACCESS_KEYGUARD_SECURE_STORAGE">
+            <intent-filter>
+                <action android:name="com.android.internal.action.USER_LOCKSCREEN_KNOWLEDGE_FACTOR_CHANGED"/>
+                <action android:name="android.intent.action.MAIN_USER_LOCKSCREEN_KNOWLEDGE_FACTOR_CHANGED"/>
+            </intent-filter>
+        </receiver>
+
         <activity
             android:name="com.android.phone.settings.PickSmsSubscriptionActivity"
             android:exported="false"
@@ -728,17 +688,6 @@
         </activity>
 
         <activity
-            android:name=".settings.QtiRadioInfo"
-            android:label="@string/phone_info_label"
-            android:exported="true"
-            android:theme="@style/RadioInfoTheme">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.DEVELOPMENT_PREFERENCE" />
-            </intent-filter>
-        </activity>
-
-        <activity
             android:name=".settings.hiddenmenu.PhoneInformationV2"
             android:label="@string/phone_info_label_v2"
             android:enabled="true"
@@ -765,8 +714,5 @@
                 <action android:name="android.telephony.DomainSelectionService"/>
             </intent-filter>
         </service>
-
-        <uses-library android:name="ims-ext-common"/>
-        <uses-library android:name="com.qti.extphone.extphonelib"/>
     </application>
 </manifest>

@@ -14,7 +14,6 @@ import android.telephony.TelephonyManager;
 import android.util.AttributeSet;
 import android.util.Log;
 
-import com.android.internal.telephony.CommandException;
 import com.android.internal.telephony.Phone;
 
 import java.util.concurrent.Executors;
@@ -74,12 +73,6 @@ public class CallWaitingSwitchPreference extends SwitchPreference {
         }
     }
 
-// QTI_BEGIN: 2024-07-08: Telephony: IMS: Save/restore InstanceStates for CW and CLIR during language changed
-    void restoreCallWaitingInfo(boolean isCwEnabled) {
-        setEnabled(isCwEnabled);
-    }
-
-// QTI_END: 2024-07-08: Telephony: IMS: Save/restore InstanceStates for CW and CLIR during language changed
     private void queryStatusCallBack(int result) {
         Log.d(LOG_TAG, "queryStatusCallBack: CW state " + result);
         mQueryStatus = result;

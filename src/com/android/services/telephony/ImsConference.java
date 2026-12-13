@@ -12,10 +12,6 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License
- *
- * Changes from Qualcomm Technologies, Inc. are provided under the following license:
- * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
- * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
 package com.android.services.telephony;
@@ -33,11 +29,6 @@ import android.telecom.StatusHints;
 import android.telecom.TelecomManager;
 import android.telecom.VideoProfile;
 import android.telephony.PhoneNumberUtils;
-// QTI_BEGIN: 2018-03-09: Telephony: Fix for Wi-Fi Call to show Sub Information
-import android.telephony.SubscriptionInfo;
-import android.telephony.SubscriptionManager;
-import android.telephony.TelephonyManager;
-// QTI_END: 2018-03-09: Telephony: Fix for Wi-Fi Call to show Sub Information
 import android.text.TextUtils;
 import android.util.Pair;
 
@@ -101,8 +92,6 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
             private boolean mShouldLocalDisconnectEmptyConference = false;
             private boolean mIsHoldAllowed = false;
             private boolean mIsMultiPartyAnchorConfSupported = false;
-            private boolean mIsMultiAnchorConferenceSupported = false;
-            private boolean mFilterOutConferenceHost = true;
 
             /**
              * Sets whether the maximum size of the conference is enforced.
@@ -159,37 +148,13 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
             }
 
             /**
-             * Sets if the carrier associated with the conference supports multianchor.
-             * @param isMultiAnchorConferenceSupported {@code true} if the carrier associated with
-             * the conference supports multianchor.
-             * @return builder instance.
-             */
-            public Builder setIsMultiAnchorConferenceSupported(
-                    boolean isMultiAnchorConferenceSupported) {
-                mIsMultiAnchorConferenceSupported = isMultiAnchorConferenceSupported;
-                return this;
-            }
-
-            /**
-             * Sets whether the conference host should be filtered out.
-             * @param filterOutConferenceHost {@code true} if the conference host should be filtered
-             * out.
-             * @return builder instance.
-             */
-            public Builder setFilterOutConferenceHost(boolean filterOutConferenceHost) {
-                mFilterOutConferenceHost = filterOutConferenceHost;
-                return this;
-            }
-
-            /**
              * Build instance of {@link CarrierConfiguration}.
              * @return carrier config instance.
              */
             public ImsConference.CarrierConfiguration build() {
                 return new ImsConference.CarrierConfiguration(mIsMaximumConferenceSizeEnforced,
                         mMaximumConferenceSize, mShouldLocalDisconnectEmptyConference,
-                        mIsHoldAllowed, mIsMultiPartyAnchorConfSupported, mIsMultiAnchorConferenceSupported,
-                        mFilterOutConferenceHost);
+                        mIsHoldAllowed, mIsMultiPartyAnchorConfSupported);
             }
         }
 
@@ -202,20 +167,15 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
         private boolean mIsHoldAllowed;
 
         private boolean mIsMultiPartyAnchorConfSupported;
-        private boolean mIsMultiAnchorConferenceSupported;
 
-        private boolean mFilterOutConferenceHost;
         private CarrierConfiguration(boolean isMaximumConferenceSizeEnforced,
                 int maximumConferenceSize, boolean shouldLocalDisconnectEmptyConference,
-                boolean isHoldAllowed, boolean isMultiPartyAnchorConfSupported,
-                boolean isMultiAnchorConferenceSupported, boolean filterOutConferenceHost) {
+                boolean isHoldAllowed, boolean isMultiPartyAnchorConfSupported) {
             mIsMaximumConferenceSizeEnforced = isMaximumConferenceSizeEnforced;
             mMaximumConferenceSize = maximumConferenceSize;
             mShouldLocalDisconnectEmptyConference = shouldLocalDisconnectEmptyConference;
             mIsHoldAllowed = isHoldAllowed;
             mIsMultiPartyAnchorConfSupported = isMultiPartyAnchorConfSupported;
-            mIsMultiAnchorConferenceSupported = isMultiAnchorConferenceSupported;
-            mFilterOutConferenceHost = filterOutConferenceHost;
         }
 
         /**
@@ -252,30 +212,13 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
         public boolean isHoldAllowed() {
             return mIsHoldAllowed;
         }
+
         /**
          * Determines whether multi-party anchor conference is supported or not.
          * {@code true} if multi-party anchor conferences are supported, {@code false} otherwise.
          */
         public boolean isMultiPartyAnchorConfSupported() {
             return mIsMultiPartyAnchorConfSupported;
-        }
-
-        /**
-         * @return {@code true} if the carrier associated with the conference supports multianchor
-         * conference, {@code false} otherwise.
-         */
-        public boolean isMultiAnchorConferenceSupported() {
-            return mIsMultiAnchorConferenceSupported;
-        }
-
-
-        /**
-         * Determines whether the conference host should be filtered out.
-         * @return {@code true} if the conference host should be filtered out, {@code false}
-         * otherwise.
-         */
-        public boolean shouldFilterOutConferenceHost() {
-            return mFilterOutConferenceHost;
         }
     }
 
@@ -313,6 +256,14 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
                 public void onVideoStateChanged(android.telecom.Connection c, int videoState) {
                     Log.d(this, "onVideoStateChanged video state %d", videoState);
                     setVideoState(c, videoState);
+                    if (Flags.propagateConferenceVideoStateToParticipants()) {
+                        synchronized (mUpdateSyncRoot) {
+                            for (ConferenceParticipantConnection connection :
+                                    mConferenceParticipantConnections.values()) {
+                                connection.setVideoState(videoState);
+                            }
+                        }
+                    }
                 }
 
                 @Override
@@ -516,19 +467,8 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
 
         // Specify the connection time of the conference to be the connection time of the original
         // connection.
-// QTI_BEGIN: 2022-02-16: Telephony: IMS: Fix the crashes in MT conference call
-        com.android.internal.telephony.Connection originalConnection =
-                conferenceHost.getOriginalConnection();
-        //In MT IMS conference call, it will cleanup TelephonyConnection which backed the original
-        //connection and remove from telecom, originalConnection will become null, so initialize
-        //'connectTime' and 'connectElapsedTime' when new ImsConference.
-        long connectTime = 0;
-        long connectElapsedTime = 0;
-        if (originalConnection != null ) {
-            connectTime = originalConnection.getConnectTime();
-            connectElapsedTime = originalConnection.getConnectTimeReal();
-        }
-// QTI_END: 2022-02-16: Telephony: IMS: Fix the crashes in MT conference call
+        long connectTime = conferenceHost.getOriginalConnection().getConnectTime();
+        long connectElapsedTime = conferenceHost.getOriginalConnection().getConnectTimeReal();
         setConnectionTime(connectTime);
         setConnectionStartElapsedRealtimeMillis(connectElapsedTime);
         // Set the connectTime in the connection as well.
@@ -624,17 +564,12 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
         conferenceProperties = changeBitmask(conferenceProperties,
                 Connection.PROPERTY_IS_ADHOC_CONFERENCE,
                 (properties & Connection.PROPERTY_IS_ADHOC_CONFERENCE) != 0);
+        Log.i(this, "applyHostProperties: confProp=%s", conferenceProperties);
 
         conferenceProperties = changeBitmask(conferenceProperties,
                 Connection.PROPERTY_CROSS_SIM,
                 (properties & Connection.PROPERTY_CROSS_SIM) != 0);
 
-// QTI_BEGIN: 2025-10-26: Telephony: Conference : Propagate RTT property in conference connection.
-        conferenceProperties = changeBitmask(conferenceProperties,
-                Connection.PROPERTY_IS_RTT,
-                (properties & Connection.PROPERTY_IS_RTT) != 0);
-        Log.i(this, "applyHostProperties: confProp=%s", conferenceProperties);
-// QTI_END: 2025-10-26: Telephony: Conference : Propagate RTT property in conference connection.
         return conferenceProperties;
     }
 
@@ -823,11 +758,7 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
         if (mConferenceHost == null) {
             return;
         }
-        if (Flags.conferenceHoldUnholdChangedToSendMessage()) {
-            mConferenceHost.onHold();
-        } else {
-            mConferenceHost.performHold();
-        }
+        mConferenceHost.onHold();
     }
 
     /**
@@ -838,11 +769,7 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
         if (mConferenceHost == null) {
             return;
         }
-        if (Flags.conferenceHoldUnholdChangedToSendMessage()) {
-            mConferenceHost.onUnhold();
-        } else {
-            mConferenceHost.performUnhold();
-        }
+        mConferenceHost.onUnhold();
     }
 
     /**
@@ -1138,9 +1065,7 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
                     if (!mConferenceParticipantConnections.containsKey(userEntity)) {
                         // Some carriers will also include the conference host in the CEP.  We will
                         // filter that out here.
-                        if ((!isParticipantHost(mConferenceHostAddress, participant.getHandle())
-                               || !mCarrierConfig.shouldFilterOutConferenceHost())) {
-                            Log.i(this, "Create participant connection, participant = %s", participant);
+                        if (!isParticipantHost(mConferenceHostAddress, participant.getHandle())) {
                             createConferenceParticipantConnection(parent, participant);
                             newParticipants.add(participant);
                             newParticipantsAdded = true;
@@ -1148,9 +1073,7 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
                             // Track the identity of the conference host; its useful to know when
                             // we look at the CEP in the future.
                             mHostParticipantIdentity = userEntity;
-// QTI_BEGIN: 2018-03-14: Telephony: IMS: Disable filtering out conference host for some carriers
                         }
-// QTI_END: 2018-03-14: Telephony: IMS: Disable filtering out conference host for some carriers
                     } else {
                         ConferenceParticipantConnection connection =
                                 mConferenceParticipantConnections.get(userEntity);
@@ -1166,9 +1089,7 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
                             handleConnectionDestruction(connection);
                         }
                         connection.setVideoState(parent.getVideoState());
-// QTI_BEGIN: 2018-03-14: Telephony: IMS: Disable filtering out conference host for some carriers
                     }
-// QTI_END: 2018-03-14: Telephony: IMS: Disable filtering out conference host for some carriers
                 }
 
                 // Set state of new participants.
@@ -1383,8 +1304,8 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
         // active call.
         ConferenceParticipantConnection connection = new ConferenceParticipantConnection(
                 parent.getOriginalConnection(), participant,
-
                 !isConferenceHost() /* isRemotelyHosted */);
+
         if (participant.getConnectTime() == 0) {
             connection.setConnectTimeMillis(parent.getConnectTimeMillis());
             connection.setConnectionStartElapsedRealtimeMillis(
@@ -1396,15 +1317,17 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
         // Indicate whether this is an MT or MO call to Telecom; the participant has the cached
         // data from the time of merge.
         connection.setCallDirection(participant.getCallDirection());
-
+        connection.updateState(participant.getState());
         // Ensure important attributes of the parent get copied to child.
         connection.setConnectionProperties(applyHostPropertiesToChild(
                 connection.getConnectionProperties(), parent.getConnectionProperties()));
         connection.setStatusHints(parent.getStatusHints());
         Bundle newExtras = getChildExtrasFromHostBundle(parent.getExtras());
-        if (isParticipantHost(mConferenceHostAddress, participant.getHandle())) {
-            Log.i(this,
-                    "createCallForExistingConnection: Adding TelecomManager.EXTRA_DO_NOT_LOG_CALL");
+        if (isParticipantHost(mConferenceHostAddress, participant.getHandle())
+                || participant.getCallDirection()
+                        == android.telecom.Call.Details.DIRECTION_UNKNOWN) {
+            Log.i(this, "createConferenceParticipantConnection: Adding"
+                            + " TelecomManager.EXTRA_DO_NOT_LOG_CALL (host or unknown direction)");
             newExtras.putBoolean(TelecomManager.EXTRA_DO_NOT_LOG_CALL, true);
         }
         connection.setExtras(newExtras);
@@ -1525,6 +1448,17 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
             // be a SIP URI or a TEL URI.
             String hostNumber = extractPhoneNumber(hostHandle);
 
+            // A SIP URI may include some digits in domain's parameters.
+            // For example: sip:310260123456789@ims.mnc260.mcc310.3gppnetwork.org
+            // In this case, PhoneNumberUtils.compare() cannot filter host number correctly.
+            // Since the phone number is in the user field, we get the user name from
+            // the URI for comparing, ignoring parameters in the domain name.
+            if (Flags.stripDomainForConferenceHostFiltering()) {
+                if (PhoneNumberUtils.isUriNumber(hostNumber)) {
+                    hostNumber = PhoneNumberUtils.getUsernameFromUriNumber(hostNumber);
+                }
+            }
+
             // Use a loose comparison of the phone numbers.  This ensures that numbers that differ
             // by special characters are counted as equal.
             // E.g. +16505551212 would be the same as 16505551212
@@ -1593,9 +1527,7 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
                         c.getConnectionProperties() | Connection.PROPERTY_IS_DOWNGRADED_CONFERENCE);
                 c.updateState();
                 // Copy the connect time from the conferenceHost
-// QTI_BEGIN: 2018-03-08: Telephony: IMS: Allow placeCall with uri number
-                c.setConnectTimeMillis(originalConnection.getConnectTime());
-// QTI_END: 2018-03-08: Telephony: IMS: Allow placeCall with uri number
+                c.setConnectTimeMillis(mConferenceHost.getConnectTimeMillis());
                 c.setConnectionStartElapsedRealtimeMillis(
                         mConferenceHost.getConnectionStartElapsedRealtimeMillis());
                 mTelephonyConnectionService.addExistingConnection(phoneAccountHandle, c);
@@ -1635,25 +1567,13 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
                 if (mConferenceHost == null) {
                     disconnectCause = new DisconnectCause(DisconnectCause.CANCELED);
                 } else {
-// QTI_BEGIN: 2022-02-16: Telephony: IMS: Fix the crashes in MT conference call
-                    com.android.internal.telephony.Connection originalConnection =
-                                mConferenceHost.getOriginalConnection();
-// QTI_END: 2022-02-16: Telephony: IMS: Fix the crashes in MT conference call
                     if (mConferenceHost.getPhone() != null) {
-// QTI_BEGIN: 2022-02-16: Telephony: IMS: Fix the crashes in MT conference call
-                        disconnectCause = originalConnection != null ?
-                                DisconnectCauseUtil.toTelecomDisconnectCause(
-                                originalConnection.getDisconnectCause(),
-                                null, mConferenceHost.getPhone().getPhoneId())
-                                : new DisconnectCause(DisconnectCause.UNKNOWN);
-// QTI_END: 2022-02-16: Telephony: IMS: Fix the crashes in MT conference call
+                        disconnectCause = DisconnectCauseUtil.toTelecomDisconnectCause(
+                                mConferenceHost.getOriginalConnection().getDisconnectCause(),
+                                null, mConferenceHost.getPhone().getPhoneId());
                     } else {
-// QTI_BEGIN: 2022-02-16: Telephony: IMS: Fix the crashes in MT conference call
-                        disconnectCause = originalConnection != null ?
-                                DisconnectCauseUtil.toTelecomDisconnectCause(
-                                originalConnection.getDisconnectCause())
-                                : new DisconnectCause(DisconnectCause.UNKNOWN);
-// QTI_END: 2022-02-16: Telephony: IMS: Fix the crashes in MT conference call
+                        disconnectCause = DisconnectCauseUtil.toTelecomDisconnectCause(
+                                mConferenceHost.getOriginalConnection().getDisconnectCause());
                     }
                 }
                 setDisconnected(disconnectCause);
@@ -1685,29 +1605,12 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
             return;
         }
 
-        if (mConferenceHost.isWifi()) {
+        if (mConferenceHost.isWifi() && !mConferenceHost.isCrossSimCall()) {
             Phone phone = mConferenceHost.getPhone();
             if (phone != null) {
                 Context context = phone.getContext();
-// QTI_BEGIN: 2018-03-09: Telephony: Fix for Wi-Fi Call to show Sub Information
-                String subInfoSuffix = "";
-// QTI_END: 2018-03-09: Telephony: Fix for Wi-Fi Call to show Sub Information
-                if (TelephonyManager.getDefault().getActiveModemCount() > 1) {
-// QTI_BEGIN: 2018-03-09: Telephony: Fix for Wi-Fi Call to show Sub Information
-                    final int phoneId = mConferenceHost.getPhone().getPhoneId();
-                    SubscriptionInfo sub = SubscriptionManager.from(
-                            mConferenceHost.getPhone().getContext())
-                        .getActiveSubscriptionInfoForSimSlotIndex(phoneId);
-                    if (sub != null) {
-                        String displayName = sub.getDisplayName().toString();
-                        subInfoSuffix = " " + displayName + " SIM " + (sub.getSimSlotIndex() + 1);
-                    }
-                }
-// QTI_END: 2018-03-09: Telephony: Fix for Wi-Fi Call to show Sub Information
                 StatusHints hints = new StatusHints(
-// QTI_BEGIN: 2018-03-09: Telephony: Fix for Wi-Fi Call to show Sub Information
-                        context.getString(R.string.status_hint_label_wifi_call) + subInfoSuffix,
-// QTI_END: 2018-03-09: Telephony: Fix for Wi-Fi Call to show Sub Information
+                        context.getString(R.string.status_hint_label_wifi_call),
                         Icon.createWithResource(
                                 context, R.drawable.ic_signal_wifi_4_bar_24dp),
                         null /* extras */);
@@ -1807,18 +1710,6 @@ public class ImsConference extends TelephonyConferenceBase implements Holdable {
         return sb.toString();
     }
 
-// QTI_BEGIN: 2020-02-07: Telephony: IMS: Do not skip adding conference to conferenceable set
-    /**
-     * @return {@code true} if the carrier associated with the conference supports multianchor
-     * conference, {@code false} otherwise.
-     */
-    public boolean isMultiAnchorConferenceSupported() {
-// QTI_END: 2020-02-07: Telephony: IMS: Do not skip adding conference to conferenceable set
-        return mCarrierConfig.isMultiAnchorConferenceSupported();
-// QTI_BEGIN: 2020-02-07: Telephony: IMS: Do not skip adding conference to conferenceable set
-    }
-
-// QTI_END: 2020-02-07: Telephony: IMS: Do not skip adding conference to conferenceable set
     /**
      * @return The number of participants in the conference.
      */

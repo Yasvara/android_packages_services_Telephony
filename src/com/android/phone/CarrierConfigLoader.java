@@ -14,14 +14,6 @@
  * limitations under the License.
  */
 
-// QTI_BEGIN: 2025-04-29: Telephony: Fix for Incorrect Carrier Config Values Loading am: 13baf59244 am: 13baf59244
-/*
- * Changes from Qualcomm Technologies, Inc. are provided under the following license:
- * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
- * SPDX-License-Identifier: BSD-3-Clause-Clear
- */
-
-// QTI_END: 2025-04-29: Telephony: Fix for Incorrect Carrier Config Values Loading am: 13baf59244 am: 13baf59244
 package com.android.phone;
 
 import static android.content.pm.PackageManager.FEATURE_TELEPHONY_SUBSCRIPTION;
@@ -64,7 +56,6 @@ import android.service.carrier.CarrierIdentifier;
 import android.service.carrier.CarrierService;
 import android.service.carrier.ICarrierService;
 import android.telecom.TelecomManager;
-import android.telephony.AnomalyReporter;
 import android.telephony.CarrierConfigManager;
 import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyFrameworkInitializer;
@@ -90,10 +81,6 @@ import com.android.internal.telephony.util.ArrayUtils;
 import com.android.internal.telephony.util.TelephonyUtils;
 import com.android.internal.util.IndentingPrintWriter;
 
-// QTI_BEGIN: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
-import com.qti.extphone.ExtTelephonyManager;
-
-// QTI_END: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
 import java.io.File;
 import java.io.FileDescriptor;
 import java.io.FileInputStream;
@@ -113,7 +100,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -149,6 +135,7 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
     @NonNull private PersistableBundle[] mPersistentOverrideConfigs;
     // Carrier configs that are provided via the override test API, indexed by phone ID.
     @NonNull private PersistableBundle[] mOverrideConfigs;
+    private final Object mLock = new Object();
     // Carrier configs to override code default when there is no SIM inserted
     @NonNull private PersistableBundle mNoSimConfig;
     // Service connection for binding to config app.
@@ -169,10 +156,6 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
     // CarrierService change monitoring
     @NonNull private CarrierServiceChangeCallback[] mCarrierServiceChangeCallbacks;
 
-// QTI_BEGIN: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
-    // Whether the essential records have been loaded for each phone id.
-    private boolean[] mIsEssentialSimRecordsLoaded;
-// QTI_END: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
     // Broadcast receiver for system events
     @NonNull
     private final BroadcastReceiver mSystemBroadcastReceiver = new ConfigLoaderBroadcastReceiver();
@@ -249,10 +232,6 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
             CarrierConfigManager.KEY_CARRIER_CONFIG_VERSION_STRING,
             CarrierConfigManager.KEY_CARRIER_CONFIG_APPLIED_BOOL
     };
-
-    // UUID to report anomaly when config changed reported with subId that map to invalid phone
-    private static final String UUID_NOTIFY_CONFIG_CHANGED_WITH_INVALID_PHONE =
-            "d81cef11-c2f1-4d76-955d-7f50e8590c48";
 
     private static final int INVALID_UID = -1;
 
@@ -356,8 +335,8 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
                             // Put a stub bundle in place so that the rest of the logic continues
                             // smoothly.
                             mConfigFromDefaultApp[phoneId] = new PersistableBundle();
-                            // Send broadcast if bind fails.
-                            updateSubscriptionDatabase(phoneId);
+                            // Transition to the next step to check for a carrier-privileged app
+                            sendMessage(obtainMessage(EVENT_FETCH_DEFAULT_DONE, phoneId, -1));
                             // TODO: We *must* call unbindService even if bindService returns false.
                             // (And possibly if SecurityException was thrown.)
                             loge("binding to default app: "
@@ -392,11 +371,16 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
                                     if (resultCode == RESULT_ERROR || resultData == null) {
                                         // On error, abort config fetching.
                                         loge("Failed to get carrier config");
-                                        updateSubscriptionDatabase(phoneId);
+                                        // Transition to the next step to check for a
+                                        // carrier-privileged app
+                                        mConfigFromDefaultApp[phoneId] = new PersistableBundle();
+                                        sendMessage(obtainMessage(
+                                                EVENT_FETCH_DEFAULT_DONE, phoneId, -1));
                                         return;
                                     }
                                     PersistableBundle config =
-                                            resultData.getParcelable(KEY_CONFIG_BUNDLE);
+                                            resultData.getParcelable(KEY_CONFIG_BUNDLE,
+                                                    PersistableBundle.class);
                                     saveConfigToXml(mPlatformCarrierConfigPackage, "", phoneId,
                                             carrierId, config);
                                     mConfigFromDefaultApp[phoneId] = config;
@@ -417,6 +401,9 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
                         loge("Failed to get carrier config from default app: " +
                                 mPlatformCarrierConfigPackage + " err: " + e);
                         unbindIfBound(mContext, conn, phoneId);
+                        // Transition to the next step to check for a carrier-privileged app
+                        mConfigFromDefaultApp[phoneId] = new PersistableBundle();
+                        sendMessage(obtainMessage(EVENT_FETCH_DEFAULT_DONE, phoneId, -1));
                         break; // So we don't set a timeout.
                     }
                     sendMessageDelayed(
@@ -441,7 +428,8 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
                     }
                     // Put a stub bundle in place so that the rest of the logic continues smoothly.
                     mConfigFromDefaultApp[phoneId] = new PersistableBundle();
-                    updateSubscriptionDatabase(phoneId);
+                    // Transition to the next step to check for a carrier-privileged app
+                    sendMessage(obtainMessage(EVENT_FETCH_DEFAULT_DONE, phoneId, -1));
                     break;
                 }
 
@@ -519,11 +507,13 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
                                         loge("Failed to get carrier config from carrier app: "
                                                 + getCarrierPackageForPhoneId(phoneId));
                                         broadcastConfigChangedIntent(phoneId);
+                                        mConfigFromCarrierApp[phoneId] = new PersistableBundle();
                                         updateSubscriptionDatabase(phoneId);
                                         return;
                                     }
                                     PersistableBundle config =
-                                            resultData.getParcelable(KEY_CONFIG_BUNDLE);
+                                            resultData.getParcelable(KEY_CONFIG_BUNDLE,
+                                                    PersistableBundle.class);
                                     saveConfigToXml(getCarrierPackageForPhoneId(phoneId), "",
                                             phoneId, carrierId, config);
                                     if (config != null) {
@@ -552,6 +542,8 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
                     } catch (RemoteException e) {
                         loge("Failed to get carrier config: " + e);
                         unbindIfBound(mContext, conn, phoneId);
+                        mConfigFromCarrierApp[phoneId] = new PersistableBundle();
+                        updateSubscriptionDatabase(phoneId);
                         break; // So we don't set a timeout.
                     }
                     sendMessageDelayed(
@@ -698,7 +690,8 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
                                         return;
                                     }
                                     PersistableBundle config =
-                                            resultData.getParcelable(KEY_CONFIG_BUNDLE);
+                                            resultData.getParcelable(KEY_CONFIG_BUNDLE,
+                                                    PersistableBundle.class);
                                     saveNoSimConfigToXml(mPlatformCarrierConfigPackage, config);
                                     mNoSimConfig = config;
                                     sendMessage(
@@ -767,7 +760,6 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
         mNeedNotifyCallback = new boolean[mNumPhones];
         mServiceConnectionForNoSimConfig = new CarrierServiceConnection[mNumPhones];
         mServiceBoundForNoSimConfig = new boolean[mNumPhones];
-        mIsEssentialSimRecordsLoaded = new boolean[mNumPhones];
         mCarrierServiceChangeCallbacks = new CarrierServiceChangeCallback[mNumPhones];
         for (int phoneId = 0; phoneId < mNumPhones; phoneId++) {
             mCarrierServiceChangeCallbacks[phoneId] = new CarrierServiceChangeCallback(phoneId);
@@ -817,13 +809,6 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
             }
         }
 
-// QTI_BEGIN: 2025-04-29: Telephony: Fix for Incorrect Carrier Config Values Loading am: 13baf59244 am: 13baf59244
-        if (SubscriptionManager.isValidPhoneId(phoneId)) {
-            mPersistentOverrideConfigs[phoneId] = null;
-            mOverrideConfigs[phoneId] = null;
-        }
-
-// QTI_END: 2025-04-29: Telephony: Fix for Incorrect Carrier Config Values Loading am: 13baf59244 am: 13baf59244
         if (mConfigFromDefaultApp.length <= phoneId) {
             Log.wtf(LOG_TAG, "Invalid phone id " + phoneId);
             return;
@@ -880,50 +865,9 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
     }
 
     private void broadcastConfigChangedIntent(int phoneId) {
-        if (TelephonyManager.getSimStateForSlotIndex(phoneId)
-// QTI_BEGIN: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
-                    != TelephonyManager.SIM_STATE_LOADED
-                    && mIsEssentialSimRecordsLoaded[phoneId]) {
-            // We are in a state where only the essential records have loaded.
-            // Let the Phone know about this.
-            notifyConfigChangedToPhone(phoneId);
-// QTI_END: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
-// QTI_BEGIN: 2022-12-15: Telephony: IMS: Broadcast essential records loaded
-            broadcastEssentialRecordsLoadedIntent(phoneId);
-// QTI_END: 2022-12-15: Telephony: IMS: Broadcast essential records loaded
-// QTI_BEGIN: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
-        } else {
-            broadcastConfigChangedIntent(phoneId, true);
-        }
-// QTI_END: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
+        broadcastConfigChangedIntent(phoneId, true);
     }
 
-// QTI_BEGIN: 2022-12-15: Telephony: IMS: Broadcast essential records loaded
-    private void broadcastEssentialRecordsLoadedIntent(int phoneId) {
-        Intent intent = new Intent(CarrierConfigManager.ACTION_ESSENTIAL_RECORDS_LOADED);
-        intent.addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT |
-                Intent.FLAG_RECEIVER_FOREGROUND);
-
-        SubscriptionManager.putPhoneIdAndSubIdExtra(intent, phoneId);
-        intent.putExtra(TelephonyManager.EXTRA_SPECIFIC_CARRIER_ID,
-                getSpecificCarrierIdForPhoneId(phoneId));
-        intent.putExtra(TelephonyManager.EXTRA_CARRIER_ID, getCarrierIdForPhoneId(phoneId));
-
-        intent.putExtra(CarrierConfigManager.EXTRA_SLOT_INDEX, phoneId);
-        intent.putExtra(CarrierConfigManager.EXTRA_REBROADCAST_ON_UNLOCK,
-                mFromSystemUnlocked[phoneId]);
-        mContext.sendBroadcastAsUser(intent, UserHandle.ALL,
-                "com.qti.permission.RECEIVE_ESSENTIAL_RECORDS_LOADED");
-        int[] subIds = SubscriptionManager.getSubId(phoneId);
-        if (subIds != null && subIds.length > 0) {
-            logd("Broadcast ESSENTIAL_RECORDS_LOADED for phone " + phoneId +
-                    ", subId = " + subIds[0]);
-        } else {
-            logd("Broadcast ESSENTIAL_RECORDS_LOADED for phone " + phoneId);
-        }
-    }
-
-// QTI_END: 2022-12-15: Telephony: IMS: Broadcast essential records loaded
     private void broadcastConfigChangedIntent(int phoneId, boolean addSubIdExtra) {
         int subId = SubscriptionManager.INVALID_SUBSCRIPTION_ID;
         int carrierId = TelephonyManager.UNKNOWN_CARRIER_ID;
@@ -932,14 +876,7 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
         Intent intent = new Intent(CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED);
         intent.addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT |
                 Intent.FLAG_RECEIVER_FOREGROUND);
-// QTI_BEGIN: 2019-01-29: Telephony: Include sub id extra even when sim is locked.
-        // Include subId extra only if SIM records are loaded
         if (addSubIdExtra) {
-// QTI_END: 2019-01-29: Telephony: Include sub id extra even when sim is locked.
-            SubscriptionManager.putPhoneIdAndSubIdExtra(intent, phoneId);
-            intent.putExtra(TelephonyManager.EXTRA_SPECIFIC_CARRIER_ID,
-                    getSpecificCarrierIdForPhoneId(phoneId));
-            intent.putExtra(TelephonyManager.EXTRA_CARRIER_ID, getCarrierIdForPhoneId(phoneId));
             int simApplicationState = getSimApplicationStateForPhone(phoneId);
             // Include subId/carrier id extra only if SIM records are loaded
             if (simApplicationState != TelephonyManager.SIM_STATE_UNKNOWN
@@ -978,16 +915,6 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
         mFromSystemUnlocked[phoneId] = false;
     }
 
-// QTI_BEGIN: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
-    private void notifyConfigChangedToPhone(int phoneId) {
-        logd("notifyConfigChangedToPhone for phone " + phoneId);
-        Phone phone = PhoneFactory.getPhone(phoneId);
-        if (phone != null) {
-            phone.onCarrierConfigLoadedForEssentialRecords();
-        }
-    }
-
-// QTI_END: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
     private int getSimApplicationStateForPhone(int phoneId) {
         int subId = SubscriptionManager.getSubscriptionId(phoneId);
         if (!SubscriptionManager.isValidSubscriptionId(subId)) {
@@ -1038,9 +965,6 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
         String imsi = "";
         String gid1 = "";
         String gid2 = "";
-// QTI_BEGIN: 2018-05-20: Telephony: Pass ICCID to Carrier Config Service
-        String iccid = "";
-// QTI_END: 2018-05-20: Telephony: Pass ICCID to Carrier Config Service
         String spn = TelephonyManager.from(mContext).getSimOperatorNameForPhone(phoneId);
         String simOperator = TelephonyManager.from(mContext).getSimOperatorNumericForPhone(phoneId);
         int carrierId = TelephonyManager.UNKNOWN_CARRIER_ID;
@@ -1055,13 +979,10 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
             imsi = phone.getSubscriberId();
             gid1 = phone.getGroupIdLevel1();
             gid2 = phone.getGroupIdLevel2();
-// QTI_BEGIN: 2018-05-20: Telephony: Pass ICCID to Carrier Config Service
-            iccid = phone.getIccSerialNumber();
-// QTI_END: 2018-05-20: Telephony: Pass ICCID to Carrier Config Service
             carrierId = phone.getCarrierId();
             specificCarrierId = phone.getSpecificCarrierId();
         }
-        return new CarrierIdentifier(mcc, mnc, spn, imsi, gid1, gid2, iccid, carrierId, specificCarrierId);
+        return new CarrierIdentifier(mcc, mnc, spn, imsi, gid1, gid2, carrierId, specificCarrierId);
     }
 
     /** Returns the package name of a privileged carrier app, or null if there is none. */
@@ -1151,11 +1072,8 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
             fileName = getFilenameForNoSimConfig(packageName);
         } else {
             if (TelephonyManager.getSimStateForSlotIndex(phoneId)
-// QTI_BEGIN: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
-                    != TelephonyManager.SIM_STATE_LOADED
-                    && !mIsEssentialSimRecordsLoaded[phoneId]) {
-                loge("Skip save config because SIM records are not loaded for phone " + phoneId);
-// QTI_END: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
+                    != TelephonyManager.SIM_STATE_LOADED) {
+                loge("Skip saving config because SIM records are not loaded. phoneId=" + phoneId);
                 return;
             }
 
@@ -1245,11 +1163,8 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
             fileName = getFilenameForNoSimConfig(packageName);
         } else {
             if (TelephonyManager.getSimStateForSlotIndex(phoneId)
-// QTI_BEGIN: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
-                    != TelephonyManager.SIM_STATE_LOADED
-                    && !mIsEssentialSimRecordsLoaded[phoneId]) {
-                loge("Skip restore config because SIM records are not loaded for phone " + phoneId);
-// QTI_END: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
+                    != TelephonyManager.SIM_STATE_LOADED) {
+                loge("Skip restore config because SIM records are not loaded. phoneId=" + phoneId);
                 return null;
             }
 
@@ -1318,11 +1233,7 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
     @Nullable
     private PersistableBundle restoreConfigFromXml(@Nullable String packageName,
             @NonNull String extraString, int phoneId) {
-        if (SubscriptionManager.isValidPhoneId(phoneId)) {
-            return restoreConfigFromXml(packageName, extraString, phoneId, false);
-        } else {
-            return null;
-        }
+        return restoreConfigFromXml(packageName, extraString, phoneId, false);
     }
 
     @Nullable
@@ -1439,10 +1350,12 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
         }
 
         // Copy the original arrays, truncate or padding with zeros (if necessary) to new length
-        mConfigFromDefaultApp = Arrays.copyOf(mConfigFromDefaultApp, mNumPhones);
-        mConfigFromCarrierApp = Arrays.copyOf(mConfigFromCarrierApp, mNumPhones);
-        mPersistentOverrideConfigs = Arrays.copyOf(mPersistentOverrideConfigs, mNumPhones);
-        mOverrideConfigs = Arrays.copyOf(mOverrideConfigs, mNumPhones);
+        synchronized (mLock) {
+            mConfigFromDefaultApp = Arrays.copyOf(mConfigFromDefaultApp, mNumPhones);
+            mConfigFromCarrierApp = Arrays.copyOf(mConfigFromCarrierApp, mNumPhones);
+            mPersistentOverrideConfigs = Arrays.copyOf(mPersistentOverrideConfigs, mNumPhones);
+            mOverrideConfigs = Arrays.copyOf(mOverrideConfigs, mNumPhones);
+        }
         mServiceConnection = Arrays.copyOf(mServiceConnection, mNumPhones);
         mServiceConnectionForNoSimConfig =
                 Arrays.copyOf(mServiceConnectionForNoSimConfig, mNumPhones);
@@ -1452,9 +1365,6 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
         mFromSystemUnlocked = Arrays.copyOf(mFromSystemUnlocked, mNumPhones);
         mNeedNotifyCallback = Arrays.copyOf(mNeedNotifyCallback, mNumPhones);
         mCarrierServiceChangeCallbacks = Arrays.copyOf(mCarrierServiceChangeCallbacks, mNumPhones);
-// QTI_BEGIN: 2022-10-06: Telephony: Change EssenialRecords array size w.r.t to MSIM config.
-        mIsEssentialSimRecordsLoaded = Arrays.copyOf(mIsEssentialSimRecordsLoaded, mNumPhones);
-// QTI_END: 2022-10-06: Telephony: Change EssenialRecords array size w.r.t to MSIM config.
 
         // Load the config for all the phones and re-register callback AFTER padding the arrays.
         for (int phoneId = 0; phoneId < mNumPhones; phoneId++) {
@@ -1491,29 +1401,45 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
         int phoneId = SubscriptionManager.getPhoneId(subscriptionId);
         PersistableBundle retConfig = CarrierConfigManager.getDefaultConfig();
         if (SubscriptionManager.isValidPhoneId(phoneId)) {
-            PersistableBundle config = mConfigFromDefaultApp[phoneId];
-            if (config != null) {
-                retConfig.putAll(config);
-            }
-            config = mConfigFromCarrierApp[phoneId];
-            if (config != null) {
-                retConfig.putAll(config);
-            }
-            applyUnrestrictedCarrierCapabilities(retConfig);
-            config = mPersistentOverrideConfigs[phoneId];
-            if (config != null) {
-                retConfig.putAll(config);
-            }
-            config = mOverrideConfigs[phoneId];
-            if (config != null) {
-                retConfig.putAll(config);
-            }
-            // Ignore the theoretical case of the default app not being present since that won't
-            // work in CarrierConfigLoader today.
+            boolean hasCarrierAppConfig = false;
+            boolean hasDefaultAppConfig = false;
+
+            synchronized (mLock) {
+                // HIGH-RISK FIX: Guard against concurrent array truncation (AIOOBE)
+                if (phoneId >= 0 && phoneId < mConfigFromDefaultApp.length) {
+
+                    PersistableBundle config = mConfigFromDefaultApp[phoneId];
+                    if (config != null) {
+                        retConfig.putAll(config);
+                    }
+                    config = mConfigFromCarrierApp[phoneId];
+                    if (config != null) {
+                        retConfig.putAll(config);
+                    }
+                    applyUnrestrictedCarrierCapabilities(retConfig);
+                    config = mPersistentOverrideConfigs[phoneId];
+                    if (config != null) {
+                        retConfig.putAll(config);
+                    }
+                    config = mOverrideConfigs[phoneId];
+                    if (config != null) {
+                        retConfig.putAll(config);
+                    }
+
+                    // Safely capture array item existence while holding the lock
+                    hasCarrierAppConfig = mConfigFromCarrierApp[phoneId] != null;
+                    hasDefaultAppConfig = mConfigFromDefaultApp[phoneId] != null;
+                } else {
+                    // Log a warning if the phoneId became obsolete mid-flight
+                    logd("phoneId " + phoneId + " is out of bounds due to concurrent re-sizing.");
+                }
+            } // Lock is safely released here
+
+            // Safe Zone: Invoke external subsystem methods without holding a monitor lock
             final boolean allConfigsApplied =
-                    (mConfigFromCarrierApp[phoneId] != null
-                        || getCarrierPackageForPhoneId(phoneId) == null)
-                    && mConfigFromDefaultApp[phoneId] != null;
+                    (hasCarrierAppConfig || getCarrierPackageForPhoneId(phoneId) == null)
+                            && hasDefaultAppConfig;
+
             retConfig.putBoolean(
                     CarrierConfigManager.KEY_CARRIER_CONFIG_APPLIED_BOOL, allConfigsApplied);
         } else {
@@ -1764,16 +1690,17 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
         // Post to run on handler thread on which all states should be confined.
         mHandler.post(() -> {
             mNeedNotifyCallback[phoneId] = true;
-            overrideConfig(mOverrideConfigs, phoneId, overrides);
+            overrideConfig(false /* persistent */, phoneId, overrides);
 
             if (persistent) {
-                overrideConfig(mPersistentOverrideConfigs, phoneId, overrides);
+                PersistableBundle updatedPersistentConfig =
+                        overrideConfig(true /* persistent */, phoneId, overrides);
 
                 if (overrides != null) {
                     final CarrierIdentifier carrierId = getCarrierIdentifierForPhoneId(phoneId);
                     saveConfigToXml(mPlatformCarrierConfigPackage, OVERRIDE_PACKAGE_ADDITION,
                             phoneId,
-                            carrierId, mPersistentOverrideConfigs[phoneId]);
+                            carrierId, updatedPersistentConfig);
                 } else {
                     final String iccid = getIccIdForPhoneId(phoneId);
                     final int cid = getSpecificCarrierIdForPhoneId(phoneId);
@@ -1821,14 +1748,19 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
         return "user".equals(android.os.Build.TYPE);
     }
 
-    private void overrideConfig(@NonNull PersistableBundle[] currentOverrides, int phoneId,
+    private PersistableBundle overrideConfig(boolean persistent, int phoneId,
             @Nullable PersistableBundle overrides) {
-        if (overrides == null) {
-            currentOverrides[phoneId] = new PersistableBundle();
-        } else if (currentOverrides[phoneId] == null) {
-            currentOverrides[phoneId] = overrides;
-        } else {
-            currentOverrides[phoneId].putAll(overrides);
+        synchronized (mLock) {
+            PersistableBundle[] targetOverrides =
+                    persistent ? mPersistentOverrideConfigs : mOverrideConfigs;
+            if (overrides == null) {
+                targetOverrides[phoneId] = new PersistableBundle();
+            } else if (targetOverrides[phoneId] == null) {
+                targetOverrides[phoneId] = new PersistableBundle(overrides);
+            } else {
+                targetOverrides[phoneId].putAll(overrides);
+            }
+            return targetOverrides[phoneId];
         }
     }
 
@@ -1843,10 +1775,8 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
         if (!SubscriptionManager.isValidPhoneId(phoneId)) {
             final String msg =
                     "Ignore invalid phoneId: " + phoneId + " for subId: " + subscriptionId;
-            AnomalyReporter.reportAnomaly(
-                    UUID.fromString(UUID_NOTIFY_CONFIG_CHANGED_WITH_INVALID_PHONE), msg);
             logd(msg);
-            throw new IllegalArgumentException(msg);
+            return;
         }
 
         enforceTelephonyFeatureWithException(getCurrentPackageName(),
@@ -1883,29 +1813,11 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
             case IccCardConstants.INTENT_VALUE_ICC_CARD_RESTRICTED:
             case IccCardConstants.INTENT_VALUE_ICC_UNKNOWN:
             case IccCardConstants.INTENT_VALUE_ICC_NOT_READY:
-// QTI_BEGIN: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
-                mIsEssentialSimRecordsLoaded[phoneId] = false;
-// QTI_END: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
                 mHandler.sendMessage(mHandler.obtainMessage(EVENT_CLEAR_CONFIG, phoneId, -1));
                 break;
             case IccCardConstants.INTENT_VALUE_ICC_LOADED:
             case IccCardConstants.INTENT_VALUE_ICC_LOCKED:
                 mNeedNotifyCallback[phoneId] = true;
-// QTI_BEGIN: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
-                mIsEssentialSimRecordsLoaded[phoneId] = false;
-// QTI_END: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
-// QTI_BEGIN: 2024-06-05: Telephony: Fix race issue as inserting a SIM during bootup
-                if (mHasSentConfigChange[phoneId] && mFromSystemUnlocked[phoneId]) {
-                    logd("Reset mFromSystemUnlocked on phone " + phoneId);
-                    mFromSystemUnlocked[phoneId] = false;
-                }
-// QTI_END: 2024-06-05: Telephony: Fix race issue as inserting a SIM during bootup
-// QTI_BEGIN: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
-                updateConfigForPhoneId(phoneId);
-                break;
-            case ExtTelephonyManager.SIM_STATE_ESSENTIAL_RECORDS_LOADED:
-                mIsEssentialSimRecordsLoaded[phoneId] = true;
-// QTI_END: 2022-03-04: Telephony: Update CarrierConfigs on essential records loaded
                 updateConfigForPhoneId(phoneId);
                 break;
         }

@@ -23,7 +23,6 @@ import android.telecom.PhoneAccountHandle;
 import com.android.internal.telephony.Call;
 import com.android.internal.telephony.CallStateException;
 import com.android.internal.telephony.Phone;
-import com.android.internal.telephony.flags.Flags;
 
 import java.util.List;
 
@@ -34,9 +33,6 @@ import java.util.List;
 public class TelephonyConference extends TelephonyConferenceBase implements Holdable {
 
     private boolean mIsHoldable;
-// QTI_BEGIN: 2020-07-28: Telephony: IMS: Add logic for Pseudo DSDA support
-    private boolean mIsDisconnecting;
-// QTI_END: 2020-07-28: Telephony: IMS: Add logic for Pseudo DSDA support
 
     public TelephonyConference(PhoneAccountHandle phoneAccount) {
         super(phoneAccount);
@@ -70,18 +66,9 @@ public class TelephonyConference extends TelephonyConferenceBase implements Hold
     private boolean disconnectCall(Connection connection) {
         Call call = getMultipartyCallForConnection(connection, "onDisconnect");
         if (call != null) {
-// QTI_BEGIN: 2020-07-28: Telephony: IMS: Add logic for Pseudo DSDA support
-            if (mIsDisconnecting) {
-                Log.i(this, "disconnectCall already called once");
-                return false;
-            }
-// QTI_END: 2020-07-28: Telephony: IMS: Add logic for Pseudo DSDA support
             Log.d(this, "Found multiparty call to hangup for conference.");
             try {
                 call.hangup();
-// QTI_BEGIN: 2020-07-28: Telephony: IMS: Add logic for Pseudo DSDA support
-                mIsDisconnecting = true;
-// QTI_END: 2020-07-28: Telephony: IMS: Add logic for Pseudo DSDA support
                 return true;
             } catch (CallStateException e) {
                 Log.e(this, e, "Exception thrown trying to hangup conference");
@@ -141,11 +128,7 @@ public class TelephonyConference extends TelephonyConferenceBase implements Hold
     public void onHold() {
         final TelephonyConnection connection = getFirstConnection();
         if (connection != null) {
-            if (Flags.conferenceHoldUnholdChangedToSendMessage()) {
-                connection.onHold();
-            } else {
-                connection.performHold();
-            }
+            connection.onHold();
         }
     }
 
@@ -156,11 +139,7 @@ public class TelephonyConference extends TelephonyConferenceBase implements Hold
     public void onUnhold() {
         final TelephonyConnection connection = getFirstConnection();
         if (connection != null) {
-            if (Flags.conferenceHoldUnholdChangedToSendMessage()) {
-                connection.onUnhold();
-            } else {
-                connection.performUnhold();
-            }
+            connection.onUnhold();
         }
     }
 

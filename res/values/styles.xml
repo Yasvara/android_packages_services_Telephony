@@ -336,13 +336,6 @@
         <item name="android:listDivider">@null</item>
     </style>
 
-    <style name="cfut_value">
-        <item name="android:layout_width">80dip</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:textAppearance">?android:attr/textAppearanceSmall</item>
-        <item name="android:singleLine">true</item>
-    </style>
-
     <style name="EmergencyInfoNameTextAppearance"
            parent="@android:style/TextAppearance.Material.Subhead">
         <item name="android:textColor">@color/primary_text_default_material_dark</item>
@@ -391,10 +384,7 @@
 
     <!--    <style name="PhoneInformationV2Theme" parent="@android:style/Theme.DeviceDefault.DayNight">-->
     <style name="PhoneInformationV2Theme" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <!-- For edge-to-edge -->
-        <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
     </style>
 
     <style name="RadioPrimaryButton" parent="android:Widget.DeviceDefault.Button.Colored">
